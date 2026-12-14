@@ -6,37 +6,10 @@ import types
 
 import pytest
 
+from tests.fixtures.mocks import _load_environment, _Rubric, _SingleTurnEnv, _VerifierEnvironment
+
 pytest.importorskip("jellyfish")
-
-
-# Set up verifiers stub at module level BEFORE importing prime
-class _Rubric:
-    def __init__(self, funcs, weights):
-        self.funcs = list(funcs)
-        self.weights = list(weights)
-
-
-class _SingleTurnEnv:
-    def __init__(self, dataset=None, rubric=None):
-        self.dataset = dataset
-        self.rubric = rubric
-
-
-class _VerifierEnvironment:
-    def __init__(self, dataset=None):
-        self.dataset = dataset
-
-
-def _load_environment(_: str) -> _VerifierEnvironment:
-    return _VerifierEnvironment()
-
-
-verifiers_stub = types.ModuleType("verifiers")
-verifiers_stub.Environment = _VerifierEnvironment
-verifiers_stub.Rubric = _Rubric
-verifiers_stub.SingleTurnEnv = _SingleTurnEnv
-verifiers_stub.load_environment = _load_environment
-sys.modules["verifiers"] = verifiers_stub
+pytest.importorskip("verifiers")
 
 zoo_core = importlib.import_module("glitchlings.zoo.core")
 prime = importlib.import_module("glitchlings.dlc.prime")
@@ -126,7 +99,18 @@ Dataset = FakeDataset
 
 
 @pytest.fixture(autouse=True)
-def _install_fake_datasets(monkeypatch: pytest.MonkeyPatch) -> None:
+def _install_fake_dependencies(monkeypatch: pytest.MonkeyPatch):
+    # Keep the real Verifiers package available to the integration tests.
+    monkeypatch.setattr(
+        prime,
+        "vf",
+        types.SimpleNamespace(
+            Environment=_VerifierEnvironment,
+            Rubric=_Rubric,
+            SingleTurnEnv=_SingleTurnEnv,
+            load_environment=_load_environment,
+        ),
+    )
     datasets_stub = types.ModuleType("datasets")
     datasets_stub.Dataset = FakeDataset
     datasets_stub.DatasetDict = dict
@@ -139,6 +123,8 @@ def _install_fake_datasets(monkeypatch: pytest.MonkeyPatch) -> None:
     compat_loaders.reset_optional_dependencies()
     compat_loaders.datasets.get()
     monkeypatch.setattr(zoo_core, "_DatasetsDataset", FakeDataset, raising=False)
+    yield
+    compat_loaders.reset_optional_dependencies()
 
 
 def append_marker(text: str, **kwargs: object) -> str:

@@ -200,11 +200,20 @@ verifiers = OptionalDependency("verifiers")
 jellyfish = OptionalDependency("jellyfish")
 jsonschema = OptionalDependency("jsonschema")
 torch = OptionalDependency("torch")
+tinker_data = OptionalDependency("tinker_cookbook.supervised.data")
 
 
 def reset_optional_dependencies() -> None:
     """Clear cached optional dependency imports (used by tests)."""
-    for dependency in (pytorch_lightning, datasets, verifiers, jellyfish, jsonschema, torch):
+    for dependency in (
+        pytorch_lightning,
+        datasets,
+        verifiers,
+        jellyfish,
+        jsonschema,
+        torch,
+        tinker_data,
+    ):
         dependency.reset()
 
 
@@ -340,6 +349,7 @@ __all__ = [
     "jellyfish",
     "jsonschema",
     "torch",
+    "tinker_data",
     # Accessors
     "get_datasets_dataset",
     "require_datasets",
