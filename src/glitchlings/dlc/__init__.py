@@ -10,6 +10,7 @@ with popular ML frameworks:
 - :class:`~glitchlings.dlc.gutenberg.GlitchenbergAPI`: Wrap Project Gutenberg API
 - :class:`~glitchlings.dlc.langchain.GlitchedRunnable`: Wrap LangChain runnables
 - :class:`~glitchlings.dlc.nemo.GlitchlingColumnGenerator`: NeMo DataDesigner plugin
+- :func:`~glitchlings.dlc.tinker.glitched_datums`: Tinker supervised training examples
 
 Example:
     >>> from glitchlings.dlc.huggingface import GlitchedDataset

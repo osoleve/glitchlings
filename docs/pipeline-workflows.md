@@ -131,6 +131,58 @@ glitched = GlitchedRunnable(chain, typo, output_columns=["content"])
 
 If omitted, fields are inferred from the first payload.
 
+## Tinker SFT
+
+Use Python 3.11+ and `pip install 'glitchlings[tinker]'`. Run
+`python examples/tinker_sft.py` from the checkout to inspect a local cleanup
+batch without an API key. The example pairs each noisy sentence with its original.
+
+For an existing Hugging Face dataset named `train_rows`, put the clean chat in a
+`messages` column. Use text-only system, user and assistant messages with at least
+one user turn and a final assistant answer. Split training and evaluation rows
+before adding noise so variants of the same source stay together.
+
+```python
+from tinker_cookbook import model_info, renderers
+from tinker_cookbook.supervised.data import SupervisedDatasetFromHFDataset
+from tinker_cookbook.tokenizer_utils import get_tokenizer
+
+from glitchlings.dlc.tinker import glitched_datums
+
+model = "thinkingmachines/Inkling-2-Mini"
+renderer = renderers.get_renderer(
+    model_info.get_recommended_renderer_name(model), get_tokenizer(model)
+)
+
+def to_datums(row):
+    return glitched_datums(
+        row["messages"], "Typogre(rate=0.02)", renderer=renderer,
+        max_length=4096, seed=404,
+    )
+
+train_dataset = SupervisedDatasetFromHFDataset(
+    train_rows, batch_size=8, flatmap_fn=to_datums
+)
+```
+
+The Cookbook can produce several examples per conversation, so use `flatmap_fn`.
+Choose a batch size that fits your data. This builder uses complete batches.
+
+- **Inputs.** Every user turn is eligible for corruption. Pass a configured
+  `Gaggle` to protect spans with `exclude_patterns`. The helper clones it,
+  keeps its seed unless overridden and targets user turns even if the original
+  targets the last message. Other specifications default to seed 151.
+- **Loss.** The last assistant answer receives loss by default. Set
+  `train_on_what="all_assistant_messages"` to supervise every assistant answer.
+- **Length.** `max_length` covers the full rendered sequence before the next-token
+  shift. Noise can add tokens. The helper raises `ValueError` on overflow so the
+  end of the answer stays intact. Run `to_datums` over the rows before training
+  to catch oversized examples early.
+
+The [Cookbook training loop](https://tinker-docs.thinkingmachines.ai/cookbook/supervised-learning/)
+handles clients, optimization and checkpoints. Preparing the examples makes no
+training requests.
+
 ## Prime Intellect Environments
 
 For RL experiments with the Prime ecosystem:
@@ -166,7 +218,8 @@ pip install 'glitchlings[hf]'        # Hugging Face datasets
 pip install 'glitchlings[torch]'     # PyTorch DataLoader
 pip install 'glitchlings[langchain]' # LangChain runnables
 pip install 'glitchlings[prime]'     # Prime Intellect
-pip install 'glitchlings[all]'       # Everything
+pip install 'glitchlings[tinker]'    # Tinker SFT (Python 3.11+)
+pip install 'glitchlings[all]'       # Development and CI dependencies
 ```
 
 ## See Also

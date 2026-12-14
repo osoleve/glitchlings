@@ -82,19 +82,23 @@ def _extract_completion_text(completion: Any) -> str:
 
     if isinstance(completion, list) and completion:
         first = completion[0]
-        if isinstance(first, dict) and "content" in first:
-            return str(first["content"])
-        return str(first)
+        # Verifiers has used both chat dictionaries and typed AssistantMessage objects.
+        content = (
+            first.get("content", first)
+            if isinstance(first, dict)
+            else getattr(first, "content", first)
+        )
+        return "" if content is None else str(content)
 
     return str(completion)
 
 
 def normalized_edit_distance(
-    _: Any,
+    prompt: Any,
     completion: Any,
     answer: str,
 ) -> float:
-    """Return ``1 - (distance / max_len)`` using Levenshtein distance."""
+    """Score Levenshtein similarity. Verifiers supplies ``prompt`` by name."""
     completion_text = _extract_completion_text(completion)
     target = answer or ""
     denominator = max(len(completion_text), len(target), 1)

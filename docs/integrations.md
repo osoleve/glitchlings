@@ -111,11 +111,33 @@ glitchlings = ["Typogre(rate=0.02)", "Mim1c(rate=0.01)"]
 glitchlings = "configs/chaos.yaml"
 ```
 
+## Tinker supervised fine-tuning (`tinker` extra)
+
+Install `glitchlings[tinker]` on Python 3.11+. The extra includes the Tinker Cookbook
+and PyTorch. It is separate from `glitchlings[all]`.
+
+Pass a text conversation and the model's Cookbook renderer to `glitched_datums`.
+It corrupts user turns, leaves the system and assistant text intact, and returns
+a list of Tinker training examples. It raises an error if the rendered sequence
+exceeds the token budget or has no supervised tokens.
+
+```python
+from glitchlings.dlc.tinker import glitched_datums
+
+datums = glitched_datums(
+    messages, "Typogre(rate=0.02)", renderer=renderer, max_length=4096, seed=404
+)
+```
+
+See [Tinker SFT](pipeline-workflows.md#tinker-sft) for dataset and loss settings.
+
 ## Prime Intellect (`prime` extra)
 
 - Install the `prime` extra for `glitchlings.dlc.prime`.
 - `load_environment` wraps `verifiers.load_environment` and injects glitchlings into benchmarks.
 - `echo_chamber` bootstraps text-cleaning challenges directly from Hugging Face datasets.
+- Its default reward accepts Verifiers' named `prompt`, `completion` and `answer`
+  arguments. An exact restoration scores 1.0.
 - Pass `seed=` to keep corrupted environments deterministic.
 
 ## Project Gutenberg (`gutenberg` extra)
@@ -180,8 +202,9 @@ pip install 'glitchlings[lightning]'   # Lightning DataModule
 pip install 'glitchlings[langchain]'   # LangChain runnables
 pip install 'glitchlings[nemo]'        # NeMo DataDesigner
 pip install 'glitchlings[prime]'       # Prime Intellect DLC
+pip install 'glitchlings[tinker]'      # Tinker SFT (Python 3.11+)
 pip install 'glitchlings[gutenberg]'   # Project Gutenberg
-pip install 'glitchlings[all]'         # everything
+pip install 'glitchlings[all]'         # development and CI dependencies
 
 # Alternatively, install the standalone NeMo plugin for auto-discovery:
 pip install glitchlings-nemo
