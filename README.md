@@ -218,6 +218,8 @@ _How can a computer need reading glasses?_
 
 > _**OCArtifacts.**_ Scannequin mimics optical character recognition errors by swapping visually similar character sequences (like rn↔m, cl↔d, O↔0, l/I/1).
 
+For low-resolution print, [`Scannequin(profile="pleias_print")`](docs/glitchlings/scannequin.md#low-resolution-print-with-pleias-ocr) simulates mistakes measured with Pleias-OCR, such as `I` → `1` and `7` → `T`. It needs no model download.
+
 ### Zeedub
 
 _Watch your step around here._

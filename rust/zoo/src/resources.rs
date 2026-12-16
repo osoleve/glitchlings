@@ -1,6 +1,6 @@
 use aho_corasick::AhoCorasick;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
-use std::collections::HashMap;
 
 const RAW_APOSTROFAE_PAIRS: &str = include_str!(concat!(env!("OUT_DIR"), "/apostrofae_pairs.json"));
 
@@ -25,79 +25,101 @@ pub static APOSTROFAE_PAIR_TABLE: LazyLock<HashMap<char, Vec<(String, String)>>>
     table
 });
 
-/// Sorted confusion pairs reused by glitchling implementations.
-///
-/// # Memory Management
-///
-/// This table uses `Box::leak` to create `'static` slice references for the
-/// replacement arrays. This is safe and intentional because:
-///
-/// 1. **One-time initialization**: The `Lazy` wrapper ensures this runs exactly once
-/// 2. **Constant data**: The OCR confusion table is immutable configuration data
-/// 3. **Process lifetime**: The data is needed for the entire process lifetime
-/// 4. **No accumulation**: Unlike a cache that grows, this is a fixed-size table
-///
-/// The leaked memory is ~10KB and is effectively "compiled in" to the running
-/// process. This is a common pattern for static tables that need to be built
-/// from embedded assets at runtime.
-pub static OCR_CONFUSION_TABLE: LazyLock<Vec<(&'static str, &'static [&'static str])>> =
-    LazyLock::new(|| {
-        let mut entries: Vec<(usize, (&'static str, &'static [&'static str]))> = Vec::new();
+/// Each matcher must use the same pattern order as its replacement rules.
+pub struct OcrTable {
+    pub matcher: AhoCorasick,
+    pub rules: Vec<OcrRule>,
+}
 
-        for (line_number, line) in RAW_OCR_CONFUSIONS.lines().enumerate() {
-            let trimmed = line.trim();
-            if trimmed.is_empty() || trimmed.starts_with('#') {
-                continue;
-            }
+pub struct OcrRule {
+    source: &'static str,
+    pub choices: Vec<&'static str>,
+    relative_odds: f64,
+}
 
-            let mut parts = trimmed.split_whitespace();
-            let Some(source) = parts.next() else {
-                continue;
-            };
-            let replacements: Vec<&'static str> = parts.collect();
-            if replacements.is_empty() {
-                continue;
-            }
-
-            // Convert Vec to 'static slice. The memory is intentionally leaked
-            // because this table lives for the entire process lifetime.
-            let leaked: &'static [&'static str] = Box::leak(replacements.into_boxed_slice());
-            entries.push((line_number, (source, leaked)));
+impl OcrRule {
+    /// Shift the base odds by the observed odds ratio for this source glyph.
+    /// Preserve the original probability and RNG path for uniform rules.
+    pub fn probability(&self, rate: f64) -> f64 {
+        if rate <= 0.0 || rate.is_nan() {
+            return 0.0;
         }
+        if self.relative_odds == 1.0 || rate >= 1.0 {
+            return rate;
+        }
+        let weighted = rate * self.relative_odds;
+        weighted / (1.0 - rate + weighted)
+    }
+}
 
-        entries.sort_by(|a, b| {
-            let a_len = a.1 .0.len();
-            let b_len = b.1 .0.len();
-            b_len.cmp(&a_len).then_with(|| a.0.cmp(&b.0))
-        });
+impl OcrTable {
+    fn new(mut rules: Vec<OcrRule>) -> Self {
+        // Stable tie order preserves pattern indices used for seeded document bias.
+        rules.sort_by_key(|rule| std::cmp::Reverse(rule.source.len()));
+        let matcher = AhoCorasick::new(rules.iter().map(|rule| rule.source))
+            .expect("OCR patterns should build a valid automaton");
+        Self { matcher, rules }
+    }
+}
 
-        entries.into_iter().map(|(_, pair)| pair).collect()
-    });
-
-/// Pre-built Aho-Corasick automaton for OCR pattern matching.
-/// This allows O(n + m) multi-pattern matching instead of O(n × patterns).
-pub static OCR_AUTOMATON: LazyLock<AhoCorasick> = LazyLock::new(|| {
-    let patterns: Vec<&str> = OCR_CONFUSION_TABLE.iter().map(|(src, _)| *src).collect();
-    AhoCorasick::new(&patterns).expect("OCR patterns should build a valid automaton")
+pub static OCR_DEFAULT: LazyLock<OcrTable> = LazyLock::new(|| {
+    let mut rules = Vec::new();
+    for line in RAW_OCR_CONFUSIONS.lines() {
+        let mut parts = line.split_whitespace();
+        let Some(source) = parts.next() else { continue };
+        if source.starts_with('#') {
+            continue;
+        }
+        let choices: Vec<_> = parts.collect();
+        if !choices.is_empty() {
+            rules.push(OcrRule {
+                source,
+                choices,
+                relative_odds: 1.0,
+            });
+        }
+    }
+    OcrTable::new(rules)
 });
 
-/// Returns the pre-built Aho-Corasick automaton for OCR pattern matching.
-#[inline]
-pub fn ocr_automaton() -> &'static AhoCorasick {
-    &OCR_AUTOMATON
-}
+pub static OCR_PLEIAS_PRINT: LazyLock<OcrTable> = LazyLock::new(|| {
+    #[derive(serde::Deserialize)]
+    struct Counts<'a> {
+        seen: usize,
+        #[serde(borrow)]
+        errors: BTreeMap<&'a str, usize>,
+    }
+
+    let raw = include_str!(concat!(env!("OUT_DIR"), "/ocr_pleias_print.json"));
+    let rows: BTreeMap<&str, Counts<'_>> =
+        serde_json::from_str(raw).expect("invalid Pleias OCR counts");
+    let seen: usize = rows.values().map(|row| row.seen).sum();
+    let errors: usize = rows.values().flat_map(|row| row.errors.values()).sum();
+    let mean_odds = errors as f64 / (seen - errors) as f64;
+    let mut rules = Vec::new();
+    for (source, row) in rows {
+        // A few thousand observations in total. Repeating the borrowed targets
+        // lets both profiles use one uniform random draw per substitution.
+        let choices: Vec<_> = row
+            .errors
+            .into_iter()
+            .flat_map(|(target, count)| std::iter::repeat_n(target, count))
+            .collect();
+        let odds = choices.len() as f64 / (row.seen - choices.len()) as f64;
+        rules.push(OcrRule {
+            source,
+            choices,
+            relative_odds: odds / mean_odds,
+        });
+    }
+    OcrTable::new(rules)
+});
 
 /// Parsed homophone sets for the Wherewolf glitchling.
 pub static WHEREWOLF_HOMOPHONE_SETS: LazyLock<Vec<Vec<String>>> = LazyLock::new(|| {
     serde_json::from_str(RAW_EKKOKIN_HOMOPHONES)
         .expect("Wherewolf homophone table should be valid JSON")
 });
-
-/// Returns the pre-sorted OCR confusion table.
-#[inline]
-pub fn confusion_table() -> &'static [(&'static str, &'static [&'static str])] {
-    OCR_CONFUSION_TABLE.as_slice()
-}
 
 /// Returns the parsed homophone sets backing the Wherewolf glitchling.
 pub fn wherewolf_homophone_sets() -> &'static [Vec<String>] {
@@ -203,7 +225,10 @@ pub fn split_affixes_ref(word: &str) -> (&str, &str, &str) {
 
 #[cfg(test)]
 mod tests {
-    use super::{apostrofae_pairs, confusion_table, split_affixes, split_affixes_ref, split_with_separators};
+    use super::{
+        apostrofae_pairs, split_affixes, split_affixes_ref, split_with_separators, OCR_DEFAULT,
+        OCR_PLEIAS_PRINT,
+    };
 
     #[test]
     fn split_with_separators_matches_expected_boundaries() {
@@ -244,12 +269,25 @@ mod tests {
 
     #[test]
     fn confusion_table_sorted_by_key_length() {
-        let table = confusion_table();
-        assert!(table.windows(2).all(|pair| {
-            let (a_src, _) = pair[0];
-            let (b_src, _) = pair[1];
-            a_src.len() >= b_src.len()
+        assert!(OCR_DEFAULT.rules.windows(2).all(|pair| {
+            pair[0].source.len() >= pair[1].source.len()
         }));
+    }
+
+    #[test]
+    fn pleias_rates_recover_observed_substitution_probabilities() {
+        let table = &*OCR_PLEIAS_PRINT;
+        let base_rate = 2073.0 / 127854.0;
+        let index = table.matcher.find("O").unwrap().pattern().as_usize();
+        let rule = &table.rules[index];
+        assert!((rule.probability(base_rate) - 232.0 / 1224.0).abs() < 1e-12);
+        for rule in &table.rules {
+            assert!(!rule.choices.is_empty());
+            assert!(!rule.choices.contains(&rule.source));
+            assert!(rule.relative_odds.is_finite() && rule.relative_odds > 0.0);
+            assert_eq!(rule.probability(0.0), 0.0);
+            assert_eq!(rule.probability(1.0), 1.0);
+        }
     }
 
     #[test]

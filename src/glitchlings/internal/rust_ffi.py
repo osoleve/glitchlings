@@ -292,6 +292,7 @@ def ocr_artifacts_rust(
     bias_beta: float | None = None,
     space_drop_rate: float | None = None,
     space_insert_rate: float | None = None,
+    profile: str = "default",
 ) -> str:
     """Introduce OCR-like artifacts via Rust with research-backed enhancements.
 
@@ -319,6 +320,7 @@ def ocr_artifacts_rust(
         bias_beta: Amplification factor for biased patterns (default 2.0).
         space_drop_rate: Probability of dropping a space (default 0.0).
         space_insert_rate: Probability of inserting a spurious space (default 0.0).
+        profile: Named confusion table and weighting scheme.
 
     Returns:
         Text with simulated OCR errors.
@@ -343,6 +345,7 @@ def ocr_artifacts_rust(
             bias_beta,
             space_drop_rate,
             space_insert_rate,
+            profile,
         ),
     )
 

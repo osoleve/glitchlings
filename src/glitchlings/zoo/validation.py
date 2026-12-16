@@ -83,6 +83,12 @@ def resolve_rate(
     return clamp_rate_unit(effective) if unit_interval else clamp_rate(effective)
 
 
+def validate_ocr_profile(profile: object) -> None:
+    """Reject unrecognized Scannequin profiles before building a pipeline."""
+    if profile not in ("default", "pleias_print"):
+        raise ValueError(f"Unknown OCR profile '{profile}'. Expected 'default' or 'pleias_print'.")
+
+
 # ---------------------------------------------------------------------------
 # Mim1c Validation
 # ---------------------------------------------------------------------------
@@ -614,6 +620,7 @@ __all__ = [
     "clamp_rate",
     "clamp_rate_unit",
     "resolve_rate",
+    "validate_ocr_profile",
     # Mim1c
     "normalise_mim1c_classes",
     "normalise_mim1c_banned",

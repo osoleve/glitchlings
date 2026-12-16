@@ -86,6 +86,6 @@ helper methods for subsequent adjustments. Additional helpers to discover:
 
 - `.curly_quotes()` for Curlite smart quotes
 - `.recolor()` and `.drift()` for Jargoyle-powered palette and lexeme swaps
-- `.ocr()` for Scannequin-style OCR noise
+- `.ocr()` for Scannequin-style OCR noise, including [`.ocr(profile="pleias_print")`](scannequin.md#low-resolution-print-with-pleias-ocr) for printed codes and text
 - `.zero_width()` for Zeedub injections
 - `.synonym()` as a shorthand for Jargoyle configurations

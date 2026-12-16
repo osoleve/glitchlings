@@ -19,7 +19,7 @@ from .zoo.pedant import Pedant
 from .zoo.pedant.stones import PedantStone
 from .zoo.redactyl import Redactyl
 from .zoo.rushmore import Rushmore, RushmoreMode
-from .zoo.scannequin import Scannequin
+from .zoo.scannequin import OcrProfile, Scannequin
 from .zoo.typogre import Typogre
 from .zoo.wherewolf import Wherewolf
 from .zoo.zeedub import Zeedub
@@ -235,12 +235,13 @@ class Auggie(Gaggle):
     def ocr(
         self,
         *,
+        profile: OcrProfile = "default",
         rate: float | None = None,
         seed: int | None = None,
     ) -> "Auggie":
         """Add :class:`Scannequin` to simulate OCR artefacts."""
 
-        return self._enqueue(Scannequin(rate=rate, seed=seed))
+        return self._enqueue(Scannequin(profile=profile, rate=rate, seed=seed))
 
     def zero_width(
         self,

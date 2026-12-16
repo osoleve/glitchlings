@@ -24,7 +24,7 @@ echo "Beware LLM-written flavor-text" | glitchlings -g mim1c
 
 ```text
    Typogre — scope: Character, order: early
-Scannequin — scope: Character, order: late
+Scannequin — scope: Document, order: late
 ```
 
 ## Help overview

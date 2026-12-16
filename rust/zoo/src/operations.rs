@@ -25,8 +25,8 @@ use crate::lexeme_substitution::LexemeSubstitutionOp;
 use crate::homoglyphs::HomoglyphOp;
 use crate::grammar_rules::GrammarRuleOp;
 use crate::resources::{
-    affix_bounds, apostrofae_pairs, confusion_table, is_whitespace_only, ocr_automaton,
-    split_affixes_ref,
+    affix_bounds, apostrofae_pairs, is_whitespace_only, split_affixes_ref, OCR_DEFAULT,
+    OCR_PLEIAS_PRINT,
 };
 use crate::rng::{DeterministicRng, RngError};
 use crate::text_buffer::{SegmentKind, TextBuffer, TextBufferError, TextSegment};
@@ -743,6 +743,12 @@ impl TextOperation for RedactWordsOp {
 // Simulates OCR (Optical Character Recognition) errors with research-backed
 // models including burst errors, document-level bias, and whitespace errors.
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum OcrProfile {
+    Default,
+    PleiasPrint,
+}
+
 /// Introduces OCR-style character confusions with research-backed enhancements.
 ///
 /// # Burst Model (Kanungo et al., 1994)
@@ -775,6 +781,7 @@ impl TextOperation for RedactWordsOp {
 /// - ICDAR Robust Reading Competitions - Segmentation/localization failure modes
 #[derive(Debug, Clone)]
 pub struct OcrArtifactsOp {
+    pub(crate) profile: OcrProfile,
     /// Base probability of applying a confusion to any given candidate
     pub rate: f64,
 
@@ -816,6 +823,7 @@ impl OcrArtifactsOp {
             bias_beta: 2.0,
             space_drop_rate: 0.0,
             space_insert_rate: 0.0,
+            profile: OcrProfile::Default,
             bias_patterns: Vec::new(),
         }
     }
@@ -842,6 +850,7 @@ impl OcrArtifactsOp {
             bias_beta,
             space_drop_rate,
             space_insert_rate,
+            profile: OcrProfile::Default,
             bias_patterns: Vec::new(),
         }
     }
@@ -952,147 +961,72 @@ impl TextOperation for OcrArtifactsOp {
             return Ok(());
         }
 
-        // Pre-fetch the confusion table and automaton for efficient lookup
-        let table = confusion_table();
-        let automaton = ocr_automaton();
+        let table = match op.profile {
+            OcrProfile::Default => &*OCR_DEFAULT,
+            OcrProfile::PleiasPrint => &*OCR_PLEIAS_PRINT,
+        };
+        op.select_bias_patterns(rng, table.rules.len())?;
 
-        // Phase 2: Select document-level bias patterns
-        // Reference: UNLV-ISRI Annual Tests (1995) - consistent error profiles
-        op.select_bias_patterns(rng, table.len())?;
-
-        // Estimate candidate capacity based on text length
-        let total_chars: usize = segments.iter().map(|s| s.text().len()).sum();
-        let estimated_candidates = total_chars / 3;
-
-        // Find candidates across all segments using Aho-Corasick
-        // Track (seg_idx, start, end, pattern_idx, char_position) for burst model
-        let mut candidates: Vec<(usize, usize, usize, usize, usize)> =
-            Vec::with_capacity(estimated_candidates);
-
-        let mut global_char_pos = 0usize;
+        // find_iter emits non-overlapping matches in reading order. Advance the
+        // burst state in that order before shuffling the default profile.
+        let mut candidates = Vec::new();
+        let mut harsh = false;
         for (seg_idx, segment) in segments.iter().enumerate() {
             if !segment.is_mutable() {
-                global_char_pos += segment.text().chars().count();
                 continue;
             }
-            let seg_text = segment.text();
-            for mat in automaton.find_iter(seg_text) {
-                // Calculate approximate character position for this match
-                let char_pos = global_char_pos + seg_text[..mat.start()].chars().count();
-                candidates.push((seg_idx, mat.start(), mat.end(), mat.pattern().as_usize(), char_pos));
-            }
-            global_char_pos += seg_text.chars().count();
-        }
-
-        if candidates.is_empty() {
-            return Ok(());
-        }
-
-        // Phase 3: Generate burst state sequence using HMM
-        // Reference: Kanungo et al. (1994) - spatial correlation of defects
-        let total_candidates = candidates.len();
-        let burst_enabled = op.burst_enter > 0.0;
-        let mut in_harsh_state = false;
-        let mut harsh_positions: std::collections::HashSet<usize> = std::collections::HashSet::new();
-
-        if burst_enabled {
-            // Walk through candidates in position order and simulate HMM
-            let mut sorted_by_pos: Vec<(usize, usize)> = candidates
-                .iter()
-                .enumerate()
-                .map(|(idx, (_, _, _, _, char_pos))| (idx, *char_pos))
-                .collect();
-            sorted_by_pos.sort_by_key(|(_, pos)| *pos);
-
-            for (candidate_idx, _char_pos) in sorted_by_pos {
-                // State transitions
-                if in_harsh_state {
-                    if rng.random()? < op.burst_exit {
-                        in_harsh_state = false;
+            for mat in table.matcher.find_iter(segment.text()) {
+                if op.burst_enter > 0.0 {
+                    if harsh {
+                        if rng.random()? < op.burst_exit {
+                            harsh = false;
+                        }
+                    } else if rng.random()? < op.burst_enter {
+                        harsh = true;
                     }
-                } else if rng.random()? < op.burst_enter {
-                    in_harsh_state = true;
                 }
-
-                if in_harsh_state {
-                    harsh_positions.insert(candidate_idx);
-                }
+                candidates.push((seg_idx, mat, harsh));
             }
         }
 
-        // Calculate effective selection count
-        let base_to_select = ((total_candidates as f64) * op.rate).floor() as usize;
-        if base_to_select == 0 && total_candidates > 0 && op.rate > 0.0 {
-            // At least try to select one if rate > 0
+        let total = candidates.len();
+        let base_target = (total as f64 * op.rate).floor() as usize;
+        if op.profile == OcrProfile::Default {
+            // Preserve the original shuffle, selection cap and seeded outputs.
+            for idx in (1..total).rev() {
+                candidates.swap(idx, rng.rand_index(idx + 1)?);
+            }
         }
 
-        // Fisher-Yates shuffle - must complete for RNG determinism
-        let mut order: Vec<usize> = (0..total_candidates).collect();
-        for idx in (1..total_candidates).rev() {
-            let swap_with = rng.rand_index(idx + 1)?;
-            order.swap(idx, swap_with);
-        }
-
-        // Now select candidates in shuffled order with burst and bias modifiers
-        let num_segments = segments.len();
-        let mut occupied: Vec<Vec<(usize, usize)>> = vec![Vec::new(); num_segments];
-        let mut chosen: Vec<(usize, usize, usize, &'static str)> =
-            Vec::with_capacity(base_to_select.min(1024));
-
-        // Track effective selections (burst increases the count we can select)
-        let mut effective_selections = 0usize;
-
-        for &candidate_idx in &order {
-            // Dynamic target based on burst state
-            let is_harsh = harsh_positions.contains(&candidate_idx);
-            let effective_rate = if is_harsh {
+        let mut chosen = Vec::with_capacity(base_target.min(1024));
+        for (seg_idx, mat, harsh) in candidates {
+            let rate = if harsh {
                 (op.rate * op.burst_multiplier).min(1.0)
             } else {
                 op.rate
             };
 
-            // Check if we've selected enough
-            // Use rate-weighted target: base_to_select for clean, more for harsh
-            let target = if is_harsh {
-                ((total_candidates as f64) * effective_rate).floor() as usize
-            } else {
-                base_to_select
-            };
-
-            if effective_selections >= target.max(base_to_select) {
-                break;
+            // The calibrated profile samples each glyph independently. A global
+            // quota would suppress frequent errors in short codes and digit runs.
+            if op.profile == OcrProfile::Default {
+                let target = (total as f64 * rate).floor() as usize;
+                if chosen.len() >= target.max(base_target) {
+                    break;
+                }
             }
 
-            let (seg_idx, start, end, pattern_idx, _char_pos) = candidates[candidate_idx];
-            let (_, choices) = table[pattern_idx];
-            if choices.is_empty() {
+            let pattern = mat.pattern().as_usize();
+            let rule = &table.rules[pattern];
+            let mut probability = rule.probability(rate);
+            if op.is_biased_pattern(pattern) {
+                probability *= op.bias_beta;
+            }
+            if probability < 1.0 && rng.random()? >= probability {
                 continue;
             }
 
-            // Check for overlap - use simple linear scan (few items per segment)
-            let seg_occupied = &occupied[seg_idx];
-            let overlaps = seg_occupied.iter().any(|&(s, e)| !(end <= s || e <= start));
-
-            if overlaps {
-                continue;
-            }
-
-            // Apply selection probability with bias amplification
-            // Reference: UNLV-ISRI - document-specific error profiles
-            let mut selection_weight = effective_rate;
-            if op.is_biased_pattern(pattern_idx) {
-                selection_weight *= op.bias_beta;
-            }
-
-            // Probabilistic selection
-            if selection_weight < 1.0 && rng.random()? >= selection_weight {
-                continue;
-            }
-
-            let choice_idx = rng.rand_index(choices.len())?;
-            chosen.push((seg_idx, start, end, choices[choice_idx]));
-            occupied[seg_idx].push((start, end));
-            effective_selections += 1;
+            let replacement = rule.choices[rng.rand_index(rule.choices.len())?];
+            chosen.push((seg_idx, mat.start(), mat.end(), replacement));
         }
 
         if chosen.is_empty() {

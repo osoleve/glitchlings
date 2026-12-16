@@ -95,6 +95,8 @@ Auggie knows all the glitchlings and their quirks. See [Auggie's page](glitchlin
 - [Pipeline Workflows](pipeline-workflows.md) — integrate with HF datasets, PyTorch, LangChain, and more
 - [Configuration Files](configuration.md) — version-controlled YAML attack configs
 
+**Testing scanned documents?** [Scannequin](glitchlings/scannequin.md) can simulate common OCR errors or use the `pleias_print` profile for low-resolution English text and codes.
+
 **Need reproducibility?** Read the [Determinism Guide](determinism.md) for seed hygiene and RNG best practices.
 
 **Prefer the terminal?** The [CLI Reference](cli.md) documents the full `glitchlings` command interface.

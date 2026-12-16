@@ -3,7 +3,7 @@
 Scannequin introduces OCR-inspired transcription mistakes to emulate noisy document scans. It operates at **document level** to enable document-wide consistency in error patterns.
 
 - **Scope**: document level (late order).
-- **Signature**: `Scannequin(rate=0.02, seed=None, preset=None, burst_enter=0.0, burst_exit=0.3, burst_multiplier=3.0, bias_k=0, bias_beta=2.0, space_drop_rate=0.0, space_insert_rate=0.0)`.
+- **Signature**: `Scannequin(rate=0.02, seed=None, preset=None, profile="default", burst_enter=0.0, burst_exit=0.3, burst_multiplier=3.0, bias_k=0, bias_beta=2.0, space_drop_rate=0.0, space_insert_rate=0.0)`.
 
 ## Features
 
@@ -35,7 +35,8 @@ Models OCR segmentation failures that cause word merges/splits. These happen bef
 |-----------|------|---------|-------------|
 | `rate` | float | 0.02 | Base probability of applying a confusion |
 | `seed` | int | None | Deterministic seed |
-| `preset` | str | None | Quality preset name (overrides individual params) |
+| `preset` | str | None | Quality settings. Explicit parameters take precedence. |
+| `profile` | str | `"default"` | Confusion table and sampling rules. Also accepts `"pleias_print"`. |
 | `burst_enter` | float | 0.0 | P(clean → harsh) state transition |
 | `burst_exit` | float | 0.3 | P(harsh → clean) state transition |
 | `burst_multiplier` | float | 3.0 | Rate multiplier in harsh state |
@@ -98,13 +99,83 @@ result = degraded("Some regions will have clustered errors like smudges.")
     - Use `space_drop_rate` and `space_insert_rate` to simulate segmentation failures.
     - Combine with Redactyl to mimic heavily redacted, poorly scanned archives.
 
-## Confusion Table
+## Recognizer profiles
 
-Scannequin uses an empirically-derived confusion table including:
+The default profile keeps the original seeded behavior and includes these confusions.
 
 - Character shape confusions: rn↔m, cl↔d, li↔h, vv↔w, ri↔n
 - Digit/letter confusions: I↔l↔1, O↔0, B↔8, S↔5, Z↔2, G↔6
 - Typographic normalization: curly quotes → ASCII, em/en dashes → hyphen
+
+### Low-resolution print with Pleias-OCR
+
+Use `profile="pleias_print"` to test how a parser handles misread invoice numbers,
+inventory codes, and printed English. This profile uses counts measured with the
+[Pleias-OCR printed recognizer](https://github.com/Pleias/pleias-ocr).
+Scannequin runs offline with its usual Rust backend. It never renders text or loads a model.
+
+```python
+from glitchlings import Scannequin
+
+scan = Scannequin(profile="pleias_print", seed=137)
+print(scan("Invoice I7O5-8B, batch O17L-D0, order Q5L0."))
+# Invoice 17O5-8B, batch O1TL-D0, order Q5L0.
+```
+
+A profile determines **which characters change**. A quality preset sets **how
+degraded the scan is**. You can combine them with
+`Scannequin(profile="pleias_print", preset="fax")`. The same profile is available
+through `Auggie().ocr(profile="pleias_print")` and `ocr_artifacts`.
+
+With burst and bias disabled, the printed profile samples each eligible
+character independently, so even a short identifier can change. It multiplies
+the base odds implied by `rate` by the ratio of each character's observed error
+odds to the overall error odds for eligible characters.
+At the calibration rate of `2073 / 127854` (about 1.62%), an uppercase
+`O` changes about 19% of the time. Of its 232 observed substitutions, 212 were
+`0`. Setting `rate=0` disables substitutions and `rate=1` changes every eligible
+character with the other settings at their defaults.
+
+Only single ASCII letter and digit substitutions are modeled. Use the default
+profile for merges like `rn` → `m` and typographic normalization. Whitespace,
+burst, and document bias settings remain available in both profiles.
+
+### Calibration and limits
+
+We rendered 361 lines of six English words from the bundled synonym list plus
+an eight-character code, each in six fonts at three sizes. We reduced the type to
+5–7 pixels and applied a 0.5-pixel Gaussian blur. The base Latin recognizer read
+the lines on CPU with handwriting disabled. We kept 74 directed substitutions
+that appeared on at least five of the 288 calibration lines and in at least two
+fonts. All renderings of the other 73 lines stayed out of the counts.
+
+| On the 73 held-out lines | Default | `pleias_print` |
+|---|---:|---:|
+| Observed single-character alphanumeric substitutions present in the table | 204/628 (32.5%) | 478/628 (76.1%) |
+| Overlap between simulated and observed substitution distributions | 16.5% | 68.8% |
+
+Overlap sums the smaller of the observed and simulated proportions for each
+replacement pair. The simulation uses `rate=0.02` and seeds 0 through 199.
+Both measures describe error patterns on this synthetic sample. They do not
+measure recognition accuracy or establish results for real scans, handwriting,
+other scripts, or document layout.
+
+To reproduce the measurements, use a development checkout with Glitchlings
+installed. The reference run used Python 3.12, DejaVu 2.37 and Liberation 2.1.5
+(regular Sans, Serif, and Mono faces). Install the following only in the
+calibration environment.
+
+```bash
+python -m pip install 'pleias-ocr @ git+https://github.com/Pleias/pleias-ocr@4bff5df61aafdf34a3ed0fd70b3ef19c0ef7aa6f' \
+    rapidfuzz==3.14.7 pillow==13.0.0 numpy==2.5.5 opencv-python-headless==5.1.0.95 onnxruntime==1.32.0
+hf download PleIAs/Pleias-OCR onnx/rec_base.onnx onnx/vocabs.json \
+    --revision 1b64b7684b082493708657aab7dd6fb39103ef70 --local-dir model
+python benchmarks/calibrate_scannequin.py model/onnx counts.json --compare
+cmp counts.json src/glitchlings/assets/ocr_pleias_print.json
+```
+
+The script writes counts separately. `--compare` evaluates the installed Rust
+tables. Rebuild the extension after changing the bundled counts.
 
 ## References
 
