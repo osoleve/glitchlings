@@ -85,8 +85,10 @@ def resolve_rate(
 
 def validate_ocr_profile(profile: object) -> None:
     """Reject unrecognized Scannequin profiles before building a pipeline."""
-    if profile not in ("default", "pleias_print"):
-        raise ValueError(f"Unknown OCR profile '{profile}'. Expected 'default' or 'pleias_print'.")
+    if profile not in ("default", "pleias_print", "pleias_archive"):
+        raise ValueError(
+            f"Unknown OCR profile '{profile}'. Use 'default', 'pleias_print' or 'pleias_archive'."
+        )
 
 
 # ---------------------------------------------------------------------------

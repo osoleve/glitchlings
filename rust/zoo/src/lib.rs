@@ -710,6 +710,7 @@ fn parse_ocr_profile(profile: Option<&str>) -> PyResult<OcrProfile> {
     match profile {
         None | Some("default") => Ok(OcrProfile::Default),
         Some("pleias_print") => Ok(OcrProfile::PleiasPrint),
+        Some("pleias_archive") => Ok(OcrProfile::PleiasArchive),
         Some(name) => Err(PyValueError::new_err(format!("Unknown OCR profile '{name}'"))),
     }
 }

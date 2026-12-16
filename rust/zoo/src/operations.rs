@@ -26,7 +26,7 @@ use crate::homoglyphs::HomoglyphOp;
 use crate::grammar_rules::GrammarRuleOp;
 use crate::resources::{
     affix_bounds, apostrofae_pairs, is_whitespace_only, split_affixes_ref, OCR_DEFAULT,
-    OCR_PLEIAS_PRINT,
+    OCR_PLEIAS_ARCHIVE, OCR_PLEIAS_PRINT,
 };
 use crate::rng::{DeterministicRng, RngError};
 use crate::text_buffer::{SegmentKind, TextBuffer, TextBufferError, TextSegment};
@@ -747,6 +747,7 @@ impl TextOperation for RedactWordsOp {
 pub(crate) enum OcrProfile {
     Default,
     PleiasPrint,
+    PleiasArchive,
 }
 
 /// Introduces OCR-style character confusions with research-backed enhancements.
@@ -964,6 +965,7 @@ impl TextOperation for OcrArtifactsOp {
         let table = match op.profile {
             OcrProfile::Default => &*OCR_DEFAULT,
             OcrProfile::PleiasPrint => &*OCR_PLEIAS_PRINT,
+            OcrProfile::PleiasArchive => &*OCR_PLEIAS_ARCHIVE,
         };
         op.select_bias_patterns(rng, table.rules.len())?;
 
@@ -1006,7 +1008,7 @@ impl TextOperation for OcrArtifactsOp {
                 op.rate
             };
 
-            // The calibrated profile samples each glyph independently. A global
+            // Calibrated profiles sample each glyph independently. A global
             // quota would suppress frequent errors in short codes and digit runs.
             if op.profile == OcrProfile::Default {
                 let target = (total as f64 * rate).floor() as usize;

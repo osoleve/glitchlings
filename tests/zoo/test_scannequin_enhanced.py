@@ -302,13 +302,25 @@ class TestScannequinProfiles:
         assert 0.8 < result[:2000].count("0") / changed < 1
         assert result[2000:].count("i") > 1980
 
-    def test_preset_and_pipeline_match_direct_function(self):
+    def test_archive_profile_preserves_unobserved_glyphs_and_works_in_auggie(self):
+        from glitchlings import Auggie
+
+        text = "bfpz — 123 東京"
+        expected = "hyfs — 123 東京"
+        scan = Scannequin(profile="pleias_archive", rate=1, seed=42)
+        assert scan(text) == scan.clone()(text) == expected
+        assert Auggie(seed=42).ocr(profile="pleias_archive", rate=1)(text) == expected
+        scan.set_param("rate", 0)
+        assert scan(text) == text
+
+    @pytest.mark.parametrize("profile", ["pleias_print", "pleias_archive"])
+    def test_preset_and_pipeline_match_direct_function(self, profile):
         from glitchlings.internal.rust_ffi import RustPipeline
 
         text = "Invoice I7O5-8B  Batch O17L-D0  Order Q5L0 " * 5
-        scan = Scannequin(preset="fax", profile="pleias_print", seed=42)
+        scan = Scannequin(preset="fax", profile=profile, seed=42)
         operation = scan.pipeline_operation()
-        assert operation["profile"] == "pleias_print"
+        assert operation["profile"] == profile
         assert operation["burst_enter"] == 0.1
         params = {k: v for k, v in operation.items() if k != "type"}
         expected = ocr_artifacts(text, seed=42, **params)

@@ -42,7 +42,7 @@ classifiers = [
 ]
 
 license = "Apache-2.0"
-license-files = ["LICENSE"]
+license-files = ["LICENSE", "NOTICE"]
 
 [project.urls]
 Homepage = "https://github.com/osoleve/glitchlings"

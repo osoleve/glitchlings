@@ -37,7 +37,7 @@ from glitchlings.internal.rust_ffi import ocr_artifacts_rust, resolve_seed
 from .core import AttackOrder, AttackWave, Glitchling, PipelineOperationPayload
 from .validation import validate_ocr_profile
 
-OcrProfile = Literal["default", "pleias_print"]
+OcrProfile = Literal["default", "pleias_print", "pleias_archive"]
 PresetName = Literal["clean_300dpi", "newspaper", "fax", "photocopy_3rd_gen"]
 
 
@@ -86,10 +86,10 @@ def ocr_artifacts(
         Deterministic seed for reproducibility.
     rng : random.Random, optional
         Optional RNG for seed generation.
-    profile : {"default", "pleias_print"}, optional
-        Use the original confusion table or weighted substitutions measured on
-        low-resolution printed English and codes with Pleias-OCR. The latter
-        adjusts the base odds per glyph and needs no model at runtime.
+    profile : {"default", "pleias_print", "pleias_archive"}, optional
+        Choose the original confusion table or Pleias-OCR substitutions measured on
+        low-resolution printed text and codes (pleias_print) or scanned historical
+        documents (pleias_archive). Both adjust the odds per glyph and run offline.
     burst_enter : float, optional
         Probability of transitioning from clean to harsh state (default 0.0).
     burst_exit : float, optional
@@ -176,10 +176,10 @@ class Scannequin(Glitchling):
         Deterministic seed.
     preset : str, optional
         Quality preset name. Explicit parameters override preset defaults.
-    profile : {"default", "pleias_print"}, optional
-        Use the original confusion table or weighted substitutions measured on
-        low-resolution printed English and codes with Pleias-OCR. The latter
-        adjusts the base odds per glyph and needs no model at runtime.
+    profile : {"default", "pleias_print", "pleias_archive"}, optional
+        Choose the original confusion table or Pleias-OCR substitutions measured on
+        low-resolution printed text and codes (pleias_print) or scanned historical
+        documents (pleias_archive). Both adjust the odds per glyph and run offline.
     burst_enter : float, optional
         P(clean → harsh) state transition (default 0.0 = disabled).
     burst_exit : float, optional

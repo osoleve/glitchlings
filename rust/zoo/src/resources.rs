@@ -83,6 +83,14 @@ pub static OCR_DEFAULT: LazyLock<OcrTable> = LazyLock::new(|| {
 });
 
 pub static OCR_PLEIAS_PRINT: LazyLock<OcrTable> = LazyLock::new(|| {
+    calibrated_ocr_table(include_str!(concat!(env!("OUT_DIR"), "/ocr_pleias_print.json")))
+});
+
+pub static OCR_PLEIAS_ARCHIVE: LazyLock<OcrTable> = LazyLock::new(|| {
+    calibrated_ocr_table(include_str!(concat!(env!("OUT_DIR"), "/ocr_pleias_archive.json")))
+});
+
+fn calibrated_ocr_table(raw: &'static str) -> OcrTable {
     #[derive(serde::Deserialize)]
     struct Counts<'a> {
         seen: usize,
@@ -90,7 +98,6 @@ pub static OCR_PLEIAS_PRINT: LazyLock<OcrTable> = LazyLock::new(|| {
         errors: BTreeMap<&'a str, usize>,
     }
 
-    let raw = include_str!(concat!(env!("OUT_DIR"), "/ocr_pleias_print.json"));
     let rows: BTreeMap<&str, Counts<'_>> =
         serde_json::from_str(raw).expect("invalid Pleias OCR counts");
     let seen: usize = rows.values().map(|row| row.seen).sum();
@@ -99,7 +106,7 @@ pub static OCR_PLEIAS_PRINT: LazyLock<OcrTable> = LazyLock::new(|| {
     let mut rules = Vec::new();
     for (source, row) in rows {
         // A few thousand observations in total. Repeating the borrowed targets
-        // lets both profiles use one uniform random draw per substitution.
+        // lets all profiles use one uniform random draw per substitution.
         let choices: Vec<_> = row
             .errors
             .into_iter()
@@ -113,7 +120,7 @@ pub static OCR_PLEIAS_PRINT: LazyLock<OcrTable> = LazyLock::new(|| {
         });
     }
     OcrTable::new(rules)
-});
+}
 
 /// Parsed homophone sets for the Wherewolf glitchling.
 pub static WHEREWOLF_HOMOPHONE_SETS: LazyLock<Vec<Vec<String>>> = LazyLock::new(|| {
@@ -227,7 +234,7 @@ pub fn split_affixes_ref(word: &str) -> (&str, &str, &str) {
 mod tests {
     use super::{
         apostrofae_pairs, split_affixes, split_affixes_ref, split_with_separators, OCR_DEFAULT,
-        OCR_PLEIAS_PRINT,
+        OCR_PLEIAS_ARCHIVE, OCR_PLEIAS_PRINT,
     };
 
     #[test]
@@ -281,7 +288,7 @@ mod tests {
         let index = table.matcher.find("O").unwrap().pattern().as_usize();
         let rule = &table.rules[index];
         assert!((rule.probability(base_rate) - 232.0 / 1224.0).abs() < 1e-12);
-        for rule in &table.rules {
+        for rule in table.rules.iter().chain(&OCR_PLEIAS_ARCHIVE.rules) {
             assert!(!rule.choices.is_empty());
             assert!(!rule.choices.contains(&rule.source));
             assert!(rule.relative_odds.is_finite() && rule.relative_odds > 0.0);

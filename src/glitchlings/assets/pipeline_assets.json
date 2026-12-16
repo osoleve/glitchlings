@@ -21,6 +21,10 @@
       "kind": "copy"
     },
     {
+      "name": "ocr_pleias_archive.json",
+      "kind": "copy"
+    },
+    {
       "name": "ocr_pleias_print.json",
       "kind": "copy"
     },

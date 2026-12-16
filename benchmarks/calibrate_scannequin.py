@@ -73,22 +73,43 @@ def substitutions(text, prediction):
                 yield pair
 
 
-def compare_output(lines, observed):
-    """Compare the mix of observed errors with both installed Scannequin profiles."""
+def compare_output(lines, observed, profiles, pairs=substitutions):
+    """Compare the mix of observed errors with the installed Scannequin profiles."""
     from glitchlings.zoo.scannequin import ocr_artifacts
 
     corpus = "\n".join(lines)
-    for profile in ("default", "pleias_print"):
+    for profile in profiles:
         generated = Counter()
         for seed in range(200):
             result = ocr_artifacts(corpus, profile=profile, seed=seed, rate=0.02)
-            generated.update(substitutions(corpus, result))
+            generated.update(pairs(corpus, result))
         # Intersection of normalized histograms, equivalent to 1 - total variation.
         n_obs, n_gen = observed.total(), generated.total()
+        if not n_gen:
+            raise ValueError(f"No simulated substitutions for {profile}")
         overlap = sum(
             min(count / n_obs, generated[pair] / n_gen) for pair, count in observed.items()
         )
         print(f"{profile} substitution distribution overlap {overlap:.1%}")
+
+
+def report(lines, observed, profiles, compare, pairs=substitutions):
+    """Report directed pair coverage and optionally measure simulated frequencies."""
+    if not observed:
+        raise ValueError("No held-out substitutions")
+    baseline = set()
+    for line in (ASSETS / "ocr_confusions.tsv").read_text(encoding="utf-8").splitlines():
+        if line and not line.startswith("#"):
+            source, *targets = line.split()
+            baseline.update((source, t) for t in targets)
+    tables = {"default": baseline}
+    for label, data in profiles.items():
+        tables[label] = {(s, t) for s, row in data.items() for t in row["errors"]}
+    for label, table in tables.items():
+        hits = sum(observed[pair] for pair in table)
+        print(f"{label} covers {hits}/{observed.total()} held-out alphanumeric substitutions")
+    if compare:
+        compare_output(lines, observed, tables, pairs)
 
 
 def measure(reader, compare):
@@ -118,20 +139,10 @@ def measure(reader, compare):
             row = profile.setdefault(source, {"seen": seen[source], "errors": {}})
             row["errors"][target] = count
 
-    baseline = set()
-    for line in (ASSETS / "ocr_confusions.tsv").read_text(encoding="utf-8").splitlines():
-        if line and not line.startswith("#"):
-            source, *targets = line.split()
-            baseline.update((source, t) for t in targets)
-    learned = {(s, t) for s, row in profile.items() for t in row["errors"]}
     print(
         f"{split} calibration lines, {len(lines) - split} held out, {len(FONTS) * 3} renders each"
     )
-    for label, table in [("default", baseline), ("pleias_print", learned)]:
-        hits = sum(held_out[pair] for pair in table)
-        print(f"{label} covers {hits}/{held_out.total()} held-out alphanumeric substitutions")
-    if compare:
-        compare_output(lines[split:], held_out)
+    report(lines[split:], held_out, {"pleias_print": profile}, compare)
     return profile
 
 
