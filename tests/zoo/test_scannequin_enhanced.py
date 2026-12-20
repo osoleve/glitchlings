@@ -273,3 +273,76 @@ class TestOcrArtifactsFunction:
         """Function should work with all defaults."""
         result = ocr_artifacts("hello world", seed=42)
         assert isinstance(result, str)
+
+
+class TestScannequinProfiles:
+    """The recognizer profile is independent of scan quality."""
+
+    def test_default_preserves_original_seeded_output(self):
+        text = "Ill 10 B8 S5 Z2 G6 “mornings” — cl li vv ri"
+        expected = "Ill l0 88 SS 22 G6 “rnornirigs” — cl li w ri"
+        assert ocr_artifacts(text, rate=0.42, seed=90) == expected
+        assert ocr_artifacts(text, rate=0.42, seed=90, profile="default") == expected
+
+    def test_profile_is_directional_and_leaves_other_glyphs_alone(self):
+        text = "7hc — Tbo 東京"
+        scan = Scannequin(rate=1, seed=42)
+        scan.set_param("profile", "pleias_print")
+        assert scan(text) == "Tbo — Tbo 東京"
+        assert scan.clone()(text) == "Tbo — Tbo 東京"
+        scan.set_param("rate", 0)
+        assert scan(text) == text
+
+    def test_weights_affect_both_sources_and_targets(self):
+        # O was often misread, overwhelmingly as zero. Lowercase i rarely changed.
+        text = "O" * 2000 + "i" * 2000
+        result = ocr_artifacts(text, profile="pleias_print", rate=0.02, seed=12)
+        changed = 2000 - result[:2000].count("O")
+        assert 300 < changed < 600
+        assert 0.8 < result[:2000].count("0") / changed < 1
+        assert result[2000:].count("i") > 1980
+
+    def test_archive_profile_preserves_unobserved_glyphs_and_works_in_auggie(self):
+        from glitchlings import Auggie
+
+        text = "bfpz — 123 東京"
+        expected = "hyfs — 123 東京"
+        scan = Scannequin(profile="pleias_archive", rate=1, seed=42)
+        assert scan(text) == scan.clone()(text) == expected
+        assert Auggie(seed=42).ocr(profile="pleias_archive", rate=1)(text) == expected
+        scan.set_param("rate", 0)
+        assert scan(text) == text
+
+    @pytest.mark.parametrize("profile", ["pleias_print", "pleias_archive"])
+    def test_preset_and_pipeline_match_direct_function(self, profile):
+        from glitchlings.internal.rust_ffi import RustPipeline
+
+        text = "Invoice I7O5-8B  Batch O17L-D0  Order Q5L0 " * 5
+        scan = Scannequin(preset="fax", profile=profile, seed=42)
+        operation = scan.pipeline_operation()
+        assert operation["profile"] == profile
+        assert operation["burst_enter"] == 0.1
+        params = {k: v for k, v in operation.items() if k != "type"}
+        expected = ocr_artifacts(text, seed=42, **params)
+        assert expected != text
+        pipeline = RustPipeline([{"name": scan.name, "seed": 42, "operation": operation}], 42)
+        assert pipeline.run(text) == expected
+        assert pipeline.run_batch([text, text]) == [expected, expected]
+
+    def test_gaggle_masks_and_auggie(self):
+        from glitchlings import Auggie, Gaggle
+
+        scan = Scannequin(profile="pleias_print", rate=1)
+        group = Gaggle([scan], exclude_patterns=["<7hc>"], seed=42)
+        assert group("7hc <7hc>") == "Tbo <7hc>"
+        assert Auggie(seed=42).ocr(profile="pleias_print", rate=1)("7hc") == "Tbo"
+
+    def test_reject_unknown_profile(self):
+        with pytest.raises(ValueError, match="Unknown OCR profile"):
+            Scannequin(profile="missing")
+        with pytest.raises(ValueError, match="Unknown OCR profile"):
+            ocr_artifacts("", profile="missing")
+        scan = Scannequin()
+        with pytest.raises(ValueError, match="Unknown OCR profile"):
+            scan.set_param("profile", "missing")
+        assert scan.kwargs["profile"] == "default"

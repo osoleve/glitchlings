@@ -26,6 +26,7 @@ pip install 'glitchlings[langchain]' # LangChain runnables
 pip install 'glitchlings[nemo]'      # NVIDIA NeMo DataDesigner
 pip install 'glitchlings[prime]'     # Prime Intellect RL environments
 pip install 'glitchlings[tinker]'    # Tinker SFT (Python 3.11+)
+pip install 'glitchlings[garak]'     # NVIDIA garak buffs (Python 3.11+)
 pip install 'glitchlings[gutenberg]' # Project Gutenberg
 pip install 'glitchlings[all]'       # Development and CI dependencies
 ```
@@ -94,6 +95,8 @@ Auggie knows all the glitchlings and their quirks. See [Auggie's page](glitchlin
 - [Attack Helper](attack.md) — single-call corruption with tokenization and metrics
 - [Pipeline Workflows](pipeline-workflows.md) — integrate with HF datasets, PyTorch, LangChain, and more
 - [Configuration Files](configuration.md) — version-controlled YAML attack configs
+
+**Testing scanned documents?** [Scannequin](glitchlings/scannequin.md) can simulate common OCR errors or use `pleias_print` for low-resolution English text and codes and [`pleias_archive`](glitchlings/scannequin.md#historical-scans-with-pleias-ocr) for historical documents.
 
 **Need reproducibility?** Read the [Determinism Guide](determinism.md) for seed hygiene and RNG best practices.
 

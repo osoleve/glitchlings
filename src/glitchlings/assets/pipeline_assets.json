@@ -21,6 +21,14 @@
       "kind": "copy"
     },
     {
+      "name": "ocr_pleias_archive.json",
+      "kind": "copy"
+    },
+    {
+      "name": "ocr_pleias_print.json",
+      "kind": "copy"
+    },
+    {
       "name": "mim1c_homoglyphs.json.gz.b64",
       "kind": "compressed",
       "output": "mim1c_homoglyphs.json"

@@ -90,6 +90,9 @@ For supervised fine-tuning with Thinking Machines' Tinker, install
 `glitchlings[tinker]` on Python 3.11+ and try the [local SFT example](examples/tinker_sft.py).
 It corrupts user turns before rendering and keeps assistant answers clean.
 
+To use all ten built-in glitchlings as [NVIDIA garak buffs](docs/integrations.md#nvidia-garak-buffs),
+install `glitchlings[garak]` on Python 3.11+ and run `glitchlings-garak --list_buffs`.
+
 ## Your First Battle
 
 Summon your chosen `Glitchling` (_or a few, if ya nasty_) and call it on your text or slot it into `Dataset.map(...)`, supplying a seed if desired.
@@ -217,6 +220,8 @@ _She's soooooo coooool!_
 _How can a computer need reading glasses?_
 
 > _**OCArtifacts.**_ Scannequin mimics optical character recognition errors by swapping visually similar character sequences (like rn↔m, cl↔d, O↔0, l/I/1).
+
+For low-resolution print, [`Scannequin(profile="pleias_print")`](docs/glitchlings/scannequin.md#low-resolution-print-with-pleias-ocr) simulates mistakes measured with Pleias-OCR, such as `I` → `1` and `7` → `T`. For historical scans, [`profile="pleias_archive"`](docs/glitchlings/scannequin.md#historical-scans-with-pleias-ocr) uses counts from Library of Congress PDFs. Both run offline without a model download.
 
 ### Zeedub
 

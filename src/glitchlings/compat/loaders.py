@@ -196,6 +196,7 @@ pytorch_lightning = OptionalDependency(
     fallback_factory=_build_lightning_stub,
 )
 datasets = OptionalDependency("datasets")
+garak_buffs = OptionalDependency("garak.buffs")
 verifiers = OptionalDependency("verifiers")
 jellyfish = OptionalDependency("jellyfish")
 jsonschema = OptionalDependency("jsonschema")
@@ -208,6 +209,7 @@ def reset_optional_dependencies() -> None:
     for dependency in (
         pytorch_lightning,
         datasets,
+        garak_buffs,
         verifiers,
         jellyfish,
         jsonschema,
@@ -345,6 +347,7 @@ __all__ = [
     # Global instances
     "pytorch_lightning",
     "datasets",
+    "garak_buffs",
     "verifiers",
     "jellyfish",
     "jsonschema",

@@ -53,6 +53,50 @@ glitched = GlitchedRunnable(chain, Typogre(rate=0.01), glitch_output=True, seed=
 response = glitched.invoke({"question": "Who guards the guardians?"})
 ```
 
+## NVIDIA garak buffs
+
+Use [garak](https://github.com/NVIDIA/garak) 0.18 on Python 3.11+. The
+`glitchlings-garak` launcher registers one buff per built-in glitchling, then
+forwards its arguments to garak. Registration lasts for the current process.
+The ordinary `garak` command and installed plugin files stay unchanged.
+
+```bash
+pip install 'glitchlings[garak]'
+glitchlings-garak --list_buffs --spec buffs.glitchlings
+```
+
+Add `buffs.glitchlings.Typogre` or `buffs.glitchlings.Scannequin` to an existing
+`--spec`. The family selector `buffs.glitchlings` selects all ten independently.
+Each buff yields one derived attempt per input. It edits text only when the
+last turn is from the user. Previous turns, language, attachments and garak's
+source identifiers stay intact. An attachment-only message passes through.
+
+To try Scannequin on a local message without a model, use the Python API.
+
+```python
+from garak import _plugins
+from garak.attempt import Attempt, Message
+from glitchlings.dlc.garak import patch_garak, unpatch_garak
+
+patch_garak()
+try:
+    options = {"seed": 42, "params": {"profile": "pleias_archive", "rate": 0.05}}
+    config = {"buffs": {"glitchlings": {"Scannequin": options}}}
+    buff = _plugins.load_plugin("buffs.glitchlings.Scannequin", config_root=config)
+    original = Attempt(prompt=Message(text="Dear friend, I received your letter."))
+    (derived,) = buff.buff([original])
+    print(derived.prompt.last_message().text)
+finally:
+    unpatch_garak()
+```
+
+The CLI accepts the same options under `--buff_options`, without the outer
+`buffs` key. For example, use
+`--buff_options '{"glitchlings":{"Scannequin":{"seed":42,"params":{"profile":"pleias_archive","rate":0.05}}}}'`.
+The buff’s seed takes precedence over garak’s `--seed`. The fallback is 151.
+Glitchlings applies the parameters through a single-member `Gaggle`, including
+any `exclude_patterns` and `include_only_patterns`.
+
 ## NVIDIA NeMo DataDesigner (`nemo` extra)
 
 - Install the `nemo` extra for `glitchlings.dlc.nemo`, or install the standalone
@@ -203,6 +247,7 @@ pip install 'glitchlings[langchain]'   # LangChain runnables
 pip install 'glitchlings[nemo]'        # NeMo DataDesigner
 pip install 'glitchlings[prime]'       # Prime Intellect DLC
 pip install 'glitchlings[tinker]'      # Tinker SFT (Python 3.11+)
+pip install 'glitchlings[garak]'       # NVIDIA garak buffs (Python 3.11+)
 pip install 'glitchlings[gutenberg]'   # Project Gutenberg
 pip install 'glitchlings[all]'         # development and CI dependencies
 

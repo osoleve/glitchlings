@@ -219,6 +219,7 @@ pip install 'glitchlings[torch]'     # PyTorch DataLoader
 pip install 'glitchlings[langchain]' # LangChain runnables
 pip install 'glitchlings[prime]'     # Prime Intellect
 pip install 'glitchlings[tinker]'    # Tinker SFT (Python 3.11+)
+pip install 'glitchlings[garak]'     # NVIDIA garak buffs (Python 3.11+)
 pip install 'glitchlings[all]'       # Development and CI dependencies
 ```
 

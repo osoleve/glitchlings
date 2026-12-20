@@ -22,6 +22,7 @@ use rayon::prelude::*;
 use std::collections::HashMap;
 
 use homophones::{HomophoneOp, HomophoneWeighting};
+use operations::OcrProfile;
 pub use operations::{
     DeleteRandomWordsOp, TextOperation, OperationError, Operation, OperationRng, MotorWeighting,
     OcrArtifactsOp, QuotePairsOp, RedactWordsOp, ReduplicateWordsOp, RushmoreComboMode,
@@ -246,19 +247,7 @@ enum PyOperationConfig {
         merge_adjacent: bool,
         unweighted: bool,
     },
-    Ocr {
-        rate: f64,
-        // Burst model parameters (Kanungo et al., 1994)
-        burst_enter: f64,
-        burst_exit: f64,
-        burst_multiplier: f64,
-        // Document-level bias parameters (UNLV-ISRI, 1995)
-        bias_k: usize,
-        bias_beta: f64,
-        // Whitespace error parameters (Smith, 2007)
-        space_drop_rate: f64,
-        space_insert_rate: f64,
-    },
+    Ocr(OcrArtifactsOp),
     Typo {
         rate: f64,
         layout: Arc<Layout>,
@@ -392,7 +381,8 @@ impl<'a, 'py> FromPyObject<'a, 'py> for PyOperationConfig {
                 // Whitespace error parameters (Smith, 2007)
                 let space_drop_rate = extract_optional_field(dict, "space_drop_rate")?.unwrap_or(0.0);
                 let space_insert_rate = extract_optional_field(dict, "space_insert_rate")?.unwrap_or(0.0);
-                Ok(Self::Ocr {
+                let profile: Option<String> = extract_optional_field(dict, "profile")?;
+                let mut op = OcrArtifactsOp::with_params(
                     rate,
                     burst_enter,
                     burst_exit,
@@ -401,7 +391,9 @@ impl<'a, 'py> FromPyObject<'a, 'py> for PyOperationConfig {
                     bias_beta,
                     space_drop_rate,
                     space_insert_rate,
-                })
+                );
+                op.profile = parse_ocr_profile(profile.as_deref())?;
+                Ok(Self::Ocr(op))
             }
             "typo" => {
                 let rate =
@@ -567,27 +559,7 @@ impl PyOperationConfig {
                 merge_adjacent,
                 unweighted,
             }),
-            Self::Ocr {
-                rate,
-                burst_enter,
-                burst_exit,
-                burst_multiplier,
-                bias_k,
-                bias_beta,
-                space_drop_rate,
-                space_insert_rate,
-            } => {
-                Operation::Ocr(operations::OcrArtifactsOp::with_params(
-                    rate,
-                    burst_enter,
-                    burst_exit,
-                    burst_multiplier,
-                    bias_k,
-                    bias_beta,
-                    space_drop_rate,
-                    space_insert_rate,
-                ))
-            }
+            Self::Ocr(op) => Operation::Ocr(op),
             Self::Typo {
                 rate,
                 layout,
@@ -734,6 +706,15 @@ fn normalize_quote_pairs(text: &str, seed: Option<u64>) -> PyResult<String> {
     apply_operation(text, op, seed).map_err(operations::OperationError::into_pyerr)
 }
 
+fn parse_ocr_profile(profile: Option<&str>) -> PyResult<OcrProfile> {
+    match profile {
+        None | Some("default") => Ok(OcrProfile::Default),
+        Some("pleias_print") => Ok(OcrProfile::PleiasPrint),
+        Some("pleias_archive") => Ok(OcrProfile::PleiasArchive),
+        Some(name) => Err(PyValueError::new_err(format!("Unknown OCR profile '{name}'"))),
+    }
+}
+
 #[pyfunction(signature = (
     text,
     rate,
@@ -744,7 +725,8 @@ fn normalize_quote_pairs(text: &str, seed: Option<u64>) -> PyResult<String> {
     bias_k=None,
     bias_beta=None,
     space_drop_rate=None,
-    space_insert_rate=None
+    space_insert_rate=None,
+    profile=None
 ))]
 #[allow(clippy::too_many_arguments)]
 fn ocr_artifacts(
@@ -758,8 +740,9 @@ fn ocr_artifacts(
     bias_beta: Option<f64>,
     space_drop_rate: Option<f64>,
     space_insert_rate: Option<f64>,
+    profile: Option<&str>,
 ) -> PyResult<String> {
-    let op = OcrArtifactsOp::with_params(
+    let mut op = OcrArtifactsOp::with_params(
         rate,
         burst_enter.unwrap_or(0.0),
         burst_exit.unwrap_or(0.3),
@@ -769,6 +752,7 @@ fn ocr_artifacts(
         space_drop_rate.unwrap_or(0.0),
         space_insert_rate.unwrap_or(0.0),
     );
+    op.profile = parse_ocr_profile(profile)?;
     apply_operation(text, op, seed).map_err(operations::OperationError::into_pyerr)
 }
 

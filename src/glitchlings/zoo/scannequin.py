@@ -35,8 +35,9 @@ from glitchlings.constants import (
 from glitchlings.internal.rust_ffi import ocr_artifacts_rust, resolve_seed
 
 from .core import AttackOrder, AttackWave, Glitchling, PipelineOperationPayload
+from .validation import validate_ocr_profile
 
-# Type alias for preset names
+OcrProfile = Literal["default", "pleias_print", "pleias_archive"]
 PresetName = Literal["clean_300dpi", "newspaper", "fax", "photocopy_3rd_gen"]
 
 
@@ -46,6 +47,7 @@ def ocr_artifacts(
     seed: int | None = None,
     rng: random.Random | None = None,
     *,
+    profile: OcrProfile = "default",
     burst_enter: float | None = None,
     burst_exit: float | None = None,
     burst_multiplier: float | None = None,
@@ -84,6 +86,10 @@ def ocr_artifacts(
         Deterministic seed for reproducibility.
     rng : random.Random, optional
         Optional RNG for seed generation.
+    profile : {"default", "pleias_print", "pleias_archive"}, optional
+        Choose the original confusion table or Pleias-OCR substitutions measured on
+        low-resolution printed text and codes (pleias_print) or scanned historical
+        documents (pleias_archive). Both adjust the odds per glyph and run offline.
     burst_enter : float, optional
         Probability of transitioning from clean to harsh state (default 0.0).
     burst_exit : float, optional
@@ -111,6 +117,7 @@ def ocr_artifacts(
     - Smith (2007) - Tesseract OCR architecture
     - ICDAR Robust Reading Competitions
     """
+    validate_ocr_profile(profile)
     if not text:
         return text
 
@@ -121,6 +128,7 @@ def ocr_artifacts(
         text,
         clamped_rate,
         resolve_seed(seed, rng),
+        profile=profile,
         burst_enter=burst_enter,
         burst_exit=burst_exit,
         burst_multiplier=burst_multiplier,
@@ -167,7 +175,11 @@ class Scannequin(Glitchling):
     seed : int, optional
         Deterministic seed.
     preset : str, optional
-        Quality preset name. Overrides individual parameters when set.
+        Quality preset name. Explicit parameters override preset defaults.
+    profile : {"default", "pleias_print", "pleias_archive"}, optional
+        Choose the original confusion table or Pleias-OCR substitutions measured on
+        low-resolution printed text and codes (pleias_print) or scanned historical
+        documents (pleias_archive). Both adjust the odds per glyph and run offline.
     burst_enter : float, optional
         P(clean → harsh) state transition (default 0.0 = disabled).
     burst_exit : float, optional
@@ -222,6 +234,7 @@ class Scannequin(Glitchling):
         rate: float | None = None,
         seed: int | None = None,
         preset: PresetName | None = None,
+        profile: OcrProfile = "default",
         burst_enter: float | None = None,
         burst_exit: float | None = None,
         burst_multiplier: float | None = None,
@@ -293,6 +306,7 @@ class Scannequin(Glitchling):
             order=AttackOrder.LATE,
             seed=seed,
             rate=effective_rate,
+            profile=profile,
             burst_enter=effective_burst_enter,
             burst_exit=effective_burst_exit,
             burst_multiplier=effective_burst_multiplier,
@@ -305,6 +319,12 @@ class Scannequin(Glitchling):
 
         # Store preset name if used
         self._preset = preset
+
+    def set_param(self, key: str, value: Any) -> None:
+        """Validate profile changes, including those applied through configuration."""
+        if key == "profile":
+            validate_ocr_profile(value)
+        super().set_param(key, value)
 
     @classmethod
     def from_preset(cls, preset: PresetName, *, seed: int | None = None) -> "Scannequin":
@@ -339,10 +359,12 @@ class Scannequin(Glitchling):
         rate_value = self.kwargs.get("rate", DEFAULT_SCANNEQUIN_RATE)
         rate = DEFAULT_SCANNEQUIN_RATE if rate_value is None else float(rate_value)
 
+        profile = self.kwargs.get("profile", "default")
         return cast(
             PipelineOperationPayload,
             {
                 "type": "ocr",
+                **({"profile": profile} if profile != "default" else {}),
                 "rate": rate,
                 "burst_enter": float(
                     self.kwargs.get("burst_enter", DEFAULT_SCANNEQUIN_BURST_ENTER)
@@ -367,4 +389,4 @@ class Scannequin(Glitchling):
 scannequin = Scannequin()
 
 
-__all__ = ["Scannequin", "scannequin", "ocr_artifacts", "SCANNEQUIN_PRESETS"]
+__all__ = ["Scannequin", "scannequin", "ocr_artifacts", "OcrProfile", "SCANNEQUIN_PRESETS"]

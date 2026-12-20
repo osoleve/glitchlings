@@ -57,6 +57,12 @@ jobs:
         run: ruff format --check src
       - name: Mypy
         run: python -m mypy src
+      - name: Install garak's buff API for local integration tests
+        if: matrix.python-version == '3.12'
+        run: |
+          # The plugin registry and Attempt API work without model providers or CUDA.
+          python -m pip install colorama tqdm xdg-base-dirs
+          python -m pip install --no-deps 'garak>=0.18,<0.19'
       - name: Pytest
         run: pytest
       - name: Upload coverage reports
