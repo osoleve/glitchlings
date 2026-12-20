@@ -26,6 +26,7 @@ pip install 'glitchlings[langchain]' # LangChain runnables
 pip install 'glitchlings[nemo]'      # NVIDIA NeMo DataDesigner
 pip install 'glitchlings[prime]'     # Prime Intellect RL environments
 pip install 'glitchlings[tinker]'    # Tinker SFT (Python 3.11+)
+pip install 'glitchlings[garak]'     # NVIDIA garak buffs (Python 3.11+)
 pip install 'glitchlings[gutenberg]' # Project Gutenberg
 pip install 'glitchlings[all]'       # Development and CI dependencies
 ```

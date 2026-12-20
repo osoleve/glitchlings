@@ -90,6 +90,9 @@ For supervised fine-tuning with Thinking Machines' Tinker, install
 `glitchlings[tinker]` on Python 3.11+ and try the [local SFT example](examples/tinker_sft.py).
 It corrupts user turns before rendering and keeps assistant answers clean.
 
+To use all ten built-in glitchlings as [NVIDIA garak buffs](docs/integrations.md#nvidia-garak-buffs),
+install `glitchlings[garak]` on Python 3.11+ and run `glitchlings-garak --list_buffs`.
+
 ## Your First Battle
 
 Summon your chosen `Glitchling` (_or a few, if ya nasty_) and call it on your text or slot it into `Dataset.map(...)`, supplying a seed if desired.

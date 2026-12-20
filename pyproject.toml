@@ -52,6 +52,7 @@ Changelog = "https://github.com/osoleve/glitchlings/releases"
 
 [project.scripts]
 glitchlings = "glitchlings.main:main"
+glitchlings-garak = "glitchlings.dlc.garak:main"
 glitchlings-refresh-docs = "glitchlings.dev.docs:main"
 
 [project.optional-dependencies]
@@ -78,6 +79,7 @@ all = [
     "tokenizers>=0.13.0",
 ]
 tok = ["tiktoken>=0.3.0", "tokenizers>=0.13.0"]
+garak = ["garak>=0.18,<0.19; python_version >= '3.11'"]
 gutenberg = ["py-gutenberg==1.0.0"]
 hf = ["datasets>=5.0.1"]
 lightning = ["pytorch_lightning>=2.6.6"]
