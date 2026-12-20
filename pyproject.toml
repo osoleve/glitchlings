@@ -1,6 +1,6 @@
 [project]
 name = "glitchlings"
-version = "1.1.0"
+version = "1.2.0"
 description = "Deterministic, high performance, principled natural language augmentation."
 readme = "README.md"
 requires-python = ">=3.10"
@@ -76,9 +76,9 @@ all = [
     "verifiers>=0.1.8,<0.4",
     "mcp>=1.30.0,!=2.0.*,!=2.1.*",
     "tiktoken>=0.3.0",
-    "tokenizers>=0.13.0",
+    "tokenizers>=0.13.0,<1",
 ]
-tok = ["tiktoken>=0.3.0", "tokenizers>=0.13.0"]
+tok = ["tiktoken>=0.3.0", "tokenizers>=0.13.0,<1"]
 garak = ["garak>=0.18,<0.19; python_version >= '3.11'"]
 gutenberg = ["py-gutenberg==1.0.0"]
 hf = ["datasets>=5.0.1"]
