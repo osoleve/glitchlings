@@ -1,14 +1,14 @@
-# Pipeline Workflows
+# Pipeline workflows
 
-This page provides **detailed tutorials** for integrating glitchlings into your ML pipelines. For a quick reference of all available extras, see [Integrations & DLC](integrations.md).
+You've already got a pipeline, and you'd rather not rewrite it just to make the text worse. This page walks through the libraries the glitchlings know how to climb into. If you only want the list of extras, that's [Integrations & DLC](integrations.md).
 
-Glitchlings integrate with popular ML libraries so you can inject corruption into datasets, data loaders, and inference chains without rewriting your pipeline. The key principle: specify which columns contain text, pass a seed for reproducibility, and let the glitchlings do the rest.
+The routine is the same everywhere: tell them which columns hold text, give them a seed, and they'll do the rest.
 
 ## Hugging Face Datasets
 
-Two approaches: use the Gaggle's built-in method, or wrap the dataset with a dedicated helper.
+There are two ways in: call the gaggle's own method, or wrap the dataset.
 
-### Gaggle Method
+### The gaggle's method
 
 ```python
 from datasets import load_dataset
@@ -20,11 +20,11 @@ gaggle = Gaggle([Typogre(rate=0.02), Mim1c(rate=0.01)], seed=404)
 corrupted = gaggle.corrupt_dataset(dataset, columns=["text"])
 ```
 
-The `columns` parameter is required—you must explicitly specify which fields to corrupt. This prevents accidental corruption of labels or metadata.
+You have to pass `columns`. Nobody wants to find out three days into a run that Typogre got into the labels.
 
-### Wrapper Class
+### The wrapper
 
-For a standalone view that you can pass around:
+If you'd rather have something that looks like a dataset from the start:
 
 ```python
 from datasets import load_dataset
@@ -33,16 +33,16 @@ from glitchlings.dlc.huggingface import GlitchedDataset
 dataset = load_dataset("ag_news", split="train")
 corrupted = GlitchedDataset(dataset, "typogre", column="text", seed=404)
 
-# Use like any other HF dataset
+# Use it like any other HF dataset
 for example in corrupted:
     print(example["text"])  # Corrupted
 ```
 
-### Important Notes
+### Worth knowing
 
-**Lazy evaluation** — The returned dataset is a lazy view. Corruption happens on access, not upfront. This is memory-efficient for large datasets but means the first iteration is slower.
+**When the damage happens.** With the built-in glitchlings, both routes go through `dataset.map(..., batched=True)`. On a regular dataset that means the whole thing gets corrupted up front, so expect the wait there. A streaming dataset is corrupted as you read it.
 
-**Persistence** — To save the corrupted version, use standard HF methods:
+**Saving it.** The result is a normal dataset, so the usual methods work:
 
 ```python
 corrupted.save_to_disk("corrupted_ag_news/")
@@ -50,11 +50,11 @@ corrupted.save_to_disk("corrupted_ag_news/")
 corrupted.push_to_hub("yourname/corrupted-ag-news")
 ```
 
-**Reproducibility** — Keep the gaggle seed stable across machines. Same seed + same input order = same corruption.
+**Getting it back.** The same roster, seed and text give you the same corruption on any machine. Each row is corrupted on its own, so shuffling the rows or changing the batch size won't change what happens to them.
 
 ## PyTorch DataLoader
 
-Wrap an existing DataLoader to corrupt batches on the fly:
+Wrap the loader you already have and it corrupts each batch on the way out:
 
 ```python
 from torch.utils.data import DataLoader
@@ -72,28 +72,30 @@ noisy_loader = GlitchedDataLoader(
     seed=404
 )
 
-# Use as normal
+# Use it as normal
 for batch in noisy_loader:
     # batch["text"] is corrupted
-    # other fields are untouched
+    # the other fields are untouched
     pass
 ```
 
-### Column Inference
+One catch if you're training for several epochs: the same text gets the same typos every time through. If you want fresh ones each epoch, build a new wrapper with a new seed.
 
-If you omit `columns`, the wrapper inspects the first batch and corrupts any field that looks like text (strings or lists of strings). This is convenient but can be surprising—explicit is better than implicit:
+### Letting it guess the columns
+
+Leave out `columns` and the wrapper looks at the first batch, then corrupts anything that looks like text (strings or lists of strings). That's handy right up until your batch has two text fields and one of them is the answer key.
 
 ```python
-# Explicit: corrupt only the "question" field
+# Only corrupt the "question" field
 noisy = GlitchedDataLoader(loader, typo, columns=["question"])
 
-# Implicit: let it guess (risky if you have multiple text fields)
+# Let it guess (risky if you have more than one text field)
 noisy = GlitchedDataLoader(loader, typo)
 ```
 
-## LangChain Runnables
+## LangChain runnables
 
-Wrap LCEL chains to corrupt inputs, outputs, or both—without modifying the chain itself:
+Wrap an LCEL chain to corrupt what goes in, what comes out, or both. The chain itself never finds out.
 
 ```python
 from langchain_core.prompts import ChatPromptTemplate
@@ -114,33 +116,33 @@ glitched = GlitchedRunnable(
 )
 
 response = glitched.invoke({"question": "What is the capital of France?"})
-# Both input and output have typos
+# Typogre got a turn at the question and the answer
 ```
 
-### Field Control
-
-Specify which fields to corrupt:
+### Picking the fields
 
 ```python
-# Only corrupt the question field in input
+# Only corrupt the question field on the way in
 glitched = GlitchedRunnable(chain, typo, input_columns=["question"])
 
-# Only corrupt the content field in output
-glitched = GlitchedRunnable(chain, typo, output_columns=["content"])
+# Name the field to corrupt on the way out (this needs glitch_output=True)
+glitched = GlitchedRunnable(chain, typo, output_columns=["content"], glitch_output=True)
 ```
 
-If omitted, fields are inferred from the first payload.
+If you don't name them, the fields are worked out from the first payload. Naming `output_columns` doesn't switch the input side off.
 
 ## Tinker SFT
 
-Use Python 3.11+ and `pip install 'glitchlings[tinker]'`. Run
-`python examples/tinker_sft.py` from the checkout to inspect a local cleanup
-batch without an API key. The example pairs each noisy sentence with its original.
+Use Python 3.11+ and `pip install 'glitchlings[tinker]'`. To see what comes out
+before you spend anything, run `python examples/tinker_sft.py` from the checkout.
+It builds a small cleanup batch locally, no API key needed, and pairs each noisy
+sentence with its original.
 
 For an existing Hugging Face dataset named `train_rows`, put the clean chat in a
-`messages` column. Use text-only system, user and assistant messages with at least
-one user turn and a final assistant answer. Split training and evaluation rows
-before adding noise so variants of the same source stay together.
+`messages` column. The messages have to be text-only system, user and assistant
+turns, with at least one user turn and an assistant answer at the end. Split your
+training and evaluation rows before adding noise, or two variants of the same
+source will end up on both sides.
 
 ```python
 from tinker_cookbook import model_info, renderers
@@ -165,27 +167,28 @@ train_dataset = SupervisedDatasetFromHFDataset(
 )
 ```
 
-The Cookbook can produce several examples per conversation, so use `flatmap_fn`.
-Choose a batch size that fits your data. This builder uses complete batches.
+The Cookbook can make several examples out of one conversation, which is why this
+uses `flatmap_fn`. Pick a batch size that fits your data, since this builder only
+uses complete batches.
 
-- **Inputs.** Every user turn is eligible for corruption. Pass a configured
-  `Gaggle` to protect spans with `exclude_patterns`. The helper clones it,
-  keeps its seed unless overridden and targets user turns even if the original
-  targets the last message. Other specifications default to seed 151.
-- **Loss.** The last assistant answer receives loss by default. Set
-  `train_on_what="all_assistant_messages"` to supervise every assistant answer.
+- **Inputs.** Every user turn is fair game. Pass a configured `Gaggle` if you need
+  to protect spans with `exclude_patterns`. The helper clones it, keeps its seed
+  unless you override it, and targets user turns even if the original targets the
+  last message. Anything else you pass defaults to seed 151.
+- **Loss.** Only the last assistant answer receives loss by default. Set
+  `train_on_what="all_assistant_messages"` to supervise every answer.
 - **Length.** `max_length` covers the full rendered sequence before the next-token
-  shift. Noise can add tokens. The helper raises `ValueError` on overflow so the
-  end of the answer stays intact. Run `to_datums` over the rows before training
-  to catch oversized examples early.
+  shift, and noise can add tokens. If a sequence runs over, the helper raises
+  `ValueError` instead of quietly eating the end of the answer. Run `to_datums`
+  over your rows before training to find the oversized ones early.
 
-The [Cookbook training loop](https://tinker-docs.thinkingmachines.ai/cookbook/supervised-learning/)
-handles clients, optimization and checkpoints. Preparing the examples makes no
-training requests.
+Preparing the examples makes no training requests. The
+[Cookbook training loop](https://tinker-docs.thinkingmachines.ai/cookbook/supervised-learning/)
+takes it from there: clients, optimization and checkpoints.
 
-## Prime Intellect Environments
+## Prime Intellect environments
 
-For RL experiments with the Prime ecosystem:
+For RL experiments in the Prime ecosystem:
 
 ```python
 from glitchlings import Mim1c, Typogre
@@ -199,19 +202,15 @@ env = load_environment(
 )
 ```
 
-The `load_environment` helper wraps `verifiers.load_environment` and injects glitchlings into the benchmark's text fields. Inputs can be environment slugs, instantiated environments, or any combination of glitchling names and instances.
+`load_environment` wraps the function of the same name in `verifiers` and lets the glitchlings loose on the environment's text fields. You can hand it a slug or an environment you've already built, and the glitchlings can be names, instances or a mix.
 
-## Tips for Large Runs
+## Before a big run
 
-**Use Rust** — The compiled Rust pipeline is significantly faster than pure Python. Install with the default build to enable it automatically.
+**Try it on ten rows.** Read them. A rate that sounds modest can look alarming on the page, and it's much nicer to learn that before you corrupt a million examples.
 
-**Profile first** — Before corrupting a million examples, test on a small subset to verify your configuration produces sensible output.
+**Write down the seed.** Keep it with the rest of the experiment's metadata, along with the roster, the rates and the glitchlings version. Without those, that dataset is a one-off.
 
-**Persist seeds** — Save seeds alongside experiment metadata. A corrupted dataset without its seed is unreproducible.
-
-**Batch carefully** — For streaming datasets, corruption happens per-batch. If you change batch size, the corruption pattern changes (same seed, different output).
-
-## Install Commands
+## Install commands
 
 ```bash
 pip install 'glitchlings[hf]'        # Hugging Face datasets
@@ -223,8 +222,8 @@ pip install 'glitchlings[garak]'     # NVIDIA garak buffs (Python 3.11+)
 pip install 'glitchlings[all]'       # Development and CI dependencies
 ```
 
-## See Also
+## See also
 
-- [Integrations & DLC](integrations.md) — Complete list of optional extras
-- [Determinism Guide](determinism.md) — Seed hygiene for reproducible runs
-- [Configuration Files](configuration.md) — YAML-based experiment configs
+- [Integrations & DLC](integrations.md): every optional extra
+- [Determinism guide](determinism.md): seeds, and what they do and don't promise
+- [Configuration files](configuration.md): keeping a roster in YAML

@@ -23,7 +23,6 @@ pip install 'glitchlings[hf]'        # Hugging Face datasets
 pip install 'glitchlings[torch]'     # PyTorch DataLoader
 pip install 'glitchlings[lightning]' # Lightning DataModule
 pip install 'glitchlings[langchain]' # LangChain runnables
-pip install 'glitchlings[nemo]'      # NVIDIA NeMo DataDesigner
 pip install 'glitchlings[prime]'     # Prime Intellect RL environments
 pip install 'glitchlings[tinker]'    # Tinker SFT (Python 3.11+)
 pip install 'glitchlings[garak]'     # NVIDIA garak buffs (Python 3.11+)
@@ -31,7 +30,7 @@ pip install 'glitchlings[gutenberg]' # Project Gutenberg
 pip install 'glitchlings[all]'       # Development and CI dependencies
 ```
 
-[Integrations & DLC](integrations.md) goes through them one at a time.
+[Integrations & DLC](integrations.md) goes through them one at a time, plus NVIDIA NeMo DataDesigner, which works too but doesn't have an extra.
 
 ### Development Install
 
