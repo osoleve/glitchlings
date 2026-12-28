@@ -1,16 +1,17 @@
-# Glitchlings development setup
+# Working on the glitchlings
 
-This guide walks through preparing a local development environment, running the automated checks, and working with the Rust acceleration layer that now powers the core runtime. It is the source of truth for contributor workflow details.
+So you want to breed your own, or fix one of mine. This page covers getting set up, running the checks, and dealing with the Rust engine that does all the actual corrupting. If it disagrees with something you read elsewhere in the repo, believe this one.
 
 ## Prerequisites
 
 - Python 3.10+
-- `pip` and a virtual environment tool of your choice (the examples below use `python -m venv`)
-- A Rust toolchain (`rustup` or system packages) and [`maturin`](https://www.maturin.rs/) for compiling the PyO3 extensions
+- `pip` and whatever you like for virtual environments (I'm using `python -m venv` below)
+- A Rust toolchain, from `rustup` or your system's packages. `setuptools-rust` compiles the extension for you during the install
+- [`uv`](https://docs.astral.sh/uv/), if you want to build the release packages
 
 ## Install the project
 
-1. Clone the repository and create an isolated environment:
+1. Clone the repo and make an environment for it:
 
    ```bash
    git clone https://github.com/osoleve/glitchlings.git
@@ -19,15 +20,15 @@ This guide walks through preparing a local development environment, running the 
    source .venv/bin/activate
    ```
 
-2. Install the package in editable mode with the development dependencies:
+2. Install the package in editable mode, along with the development tools:
 
    ```bash
    pip install -e .[dev]
    ```
 
-   Add the `prime` extra (`pip install -e .[dev,prime]`) when you need the Prime Intellect integration and its `verifiers` dependency.
+   Working on an integration? Add its extra too, like `pip install -e .[dev,prime]` for Prime Intellect. CI installs `.[all]`.
 
-3. Install the git hooks so the shared formatting, linting, and type checks run automatically:
+3. Install the git hooks, so formatting, linting and type checks run when you commit:
 
    ```bash
    pre-commit install
@@ -35,57 +36,67 @@ This guide walks through preparing a local development environment, running the 
 
 ## Run the test suite
 
-Execute the automated tests from the repository root:
+From the root of the repo:
 
 ```bash
 pytest
 ```
 
-The suite covers determinism guarantees, dataset integrations, and the compiled Rust implementation that now backs orchestration.
+That covers determinism, the integrations and the compiled engine. How the tests are laid out, and which helpers already exist, is in the [test suite README](https://github.com/osoleve/glitchlings/blob/main/tests/README.md).
 
 ## Automated checks
 
-Run the shared quality gates before opening a pull request:
+CI runs these on every pull request, so save yourself the round trip:
 
 ```bash
-ruff check .
-python -m mypy --config-file pyproject.toml src
-uv build
+ruff check src
+ruff format --check src
+python -m mypy src
 pytest
 ```
 
-## Additional tips
+It also runs clippy over the Rust code (from `rust/zoo`) and builds these docs in strict mode, which fails on a broken link:
 
-- Rebuild the Rust extension after editing files under `rust/zoo/`:
+```bash
+cargo clippy --all-targets -- -D warnings
+mkdocs build --strict
+```
 
-  ```bash
-  uv build -Uq
-  ```
+## Rebuilding things
 
-- Regenerate the CLI reference page, Monster Manual (both repo root and docs site copies), and glitchling gallery together with:
+**The Rust extension.** If you've touched anything under `rust/zoo/`, your editable install is still running the old engine. Install it again to compile the new one:
 
-  ```bash
-  python -m glitchlings.dev.docs
-  # or, once installed: glitchlings-refresh-docs
-  ```
+```bash
+pip install -e .[dev]
+```
+
+`uv build` makes the release packages in `dist/`, and it's a good way to check that a clean build still works. It doesn't update your editable install.
+
+**The CLI reference.** `docs/cli.md` is generated from the CLI's own `--help`, so change the script and not the page:
+
+```bash
+python docs/build_cli_reference.py
+```
+
+**The Monster Manual and the gallery.** There are scripts for these too (`docs/build_monster_manual.py` and `docs/build_glitchling_gallery.py`), but both pages have been edited by hand since. Running the scripts will overwrite that work, so look at the diff before you commit.
 
 ## Pattern masking
 
-All glitchlings support two base-class parameters for controlling which regions of text are corrupted:
+Some text needs to survive. Every glitchling takes two parameters that say what it's allowed to touch.
 
 ### `exclude_patterns`
 
-A list of regex patterns marking text that must **not** be modified. Matched regions are treated as immutable and passed through unchanged.
+A list of regex patterns for text that's off limits. Anything they match goes through untouched.
 
 ```python
 from glitchlings import Typogre
 
-# Preserve HTML tags while corrupting surrounding text
+# Leave the HTML tags alone, corrupt everything else
 typo = Typogre(rate=0.1, exclude_patterns=[r"<[^>]+>"])
 typo("<h1>Welcome</h1> to the show!")
-# -> "<h1>Welcoem</h1> to teh shwo!"
+# something like "<h1>Welcoem</h1> to teh shwo!"
 
-# Protect code blocks in Markdown
+# Keep your Markdown code blocks working
 from glitchlings import Gaggle, Mim1c, Rushmore
 
 gaggle = Gaggle(
@@ -97,7 +108,7 @@ gaggle = Gaggle(
 
 ### `include_only_patterns`
 
-A list of regex patterns restricting corruption to **only** matched regions. Text outside these matches is treated as immutable.
+The same thing the other way around. Only the text these patterns match can be corrupted, and everything else is off limits.
 
 ```python
 from glitchlings import Typogre
@@ -105,17 +116,17 @@ from glitchlings import Typogre
 # Only corrupt text inside backticks
 typo = Typogre(rate=0.5, include_only_patterns=[r"`[^`]+`"])
 typo("Run `echo hello` to test")
-# -> "Run `ecoh helo` to test"
+# something like "Run `ecoh helo` to test"
 ```
 
 ### Gaggle-level patterns
 
-When patterns are set on a `Gaggle`, they apply to all member glitchlings and merge with any patterns set on individual glitchlings:
+Set patterns on a `Gaggle` and everyone in it has to follow them, on top of any patterns they brought themselves:
 
 ```python
 from glitchlings import Gaggle, Typogre, Mim1c
 
-# Protect system tags for the entire roster
+# Nobody touches the system tags
 gaggle = Gaggle(
     [Typogre(rate=0.02), Mim1c(rate=0.01)],
     seed=404,
@@ -125,70 +136,68 @@ gaggle = Gaggle(
 
 ### CLI usage
 
-Pass patterns directly in the glitchling specification:
+Put the patterns in the glitchling's own spec:
 
 ```bash
 glitchlings -g "Typogre(rate=0.1, exclude_patterns=['<[^>]+>'])" "<b>Bold</b> text"
 ```
 
-## Functional Purity Architecture
+## Functional purity, or where the checks go
 
-The codebase follows a layered architecture that separates **pure** (deterministic, side-effect-free) code from **impure** (stateful, side-effectful) code, and requires all defensive coding to occur at **module boundaries** instead of all throughout. This pattern improves maintainability, testability, and clarity, especially when working with AI coding agents that tend to add defensive checks everywhere.
+The code is split into **pure** modules (same input, same output, no side effects) and **impure** ones (files, globals, the Rust engine). All the defensive checks live at the edges, where input arrives. Past that point the code trusts what it's given.
 
-### What is Pure Code?
+This makes things easier to test and to read. It's also there because AI coding agents will add a `None` check to anything that holds still.
+
+### What counts as pure
 
 Pure functions:
 
-- Return the same output given the same inputs
-- Have no side effects (no IO, logging, or external state mutation)
-- Do not manipulate RNG objects directly—they accept pre-computed random values
+- Give the same output for the same inputs
+- Don't do IO, log anything or change any outside state
+- Don't touch RNG objects. If they need randomness, they're handed values that were already drawn
 
-### What is Impure Code?
+### What counts as impure
 
-Impure code includes:
+- File IO, like loading configuration or reading and writing caches
+- Calls into Rust through `get_rust_operation()`
+- Creating or seeding a `random.Random`
+- Importing optional dependencies (the loaders in `compat/loaders.py`)
+- Reading global state, like `get_config()` and cached singletons
 
-- File IO (configuration loading, cache reading/writing)
-- Rust FFI calls via `get_rust_operation()`
-- RNG state management (`random.Random` instantiation, seeding)
-- Optional dependency imports (`compat.py` loaders)
-- Global state access (`get_config()`, cached singletons)
-
-### Module Organization
-
-The zoo subpackage organizes code by purity:
+### Which modules are which
 
 | Module | Type | Purpose |
 |--------|------|---------|
-| `zoo/validation.py` | Pure | Boundary validation, rate clamping, parameter normalization |
+| `zoo/validation.py` | Pure | Checks at the boundary, rate clamping, parameter normalization |
 | `zoo/transforms.py` | Pure | Text tokenization, keyboard processing, string diffs, word splitting |
-| `zoo/rng.py` | Pure | Seed resolution, hierarchical derivation |
-| `compat/types.py` | Pure | Type definitions for optional dependency loading |
+| `zoo/rng.py` | Pure | Working out seeds and deriving new ones from them |
+| `zoo/core_planning.py` | Pure | Planning what a gaggle is going to do |
+| `compat/types.py` | Pure | Types for optional dependency loading |
 | `conf/types.py` | Pure | Configuration dataclasses (RuntimeConfig, AttackConfig) |
-| `constants.py` | Pure | Centralized default values and constants |
-| `attack/compose.py` | Pure | Result assembly helpers |
+| `constants.py` | Pure | Default values and constants |
+| `attack/core_planning.py` | Pure | Planning an attack run |
 | `attack/encode.py` | Pure | Tokenization helpers |
-| `attack/metrics_dispatch.py` | Pure | Metric dispatch logic |
-| `internal/rust.py` | Impure | Low-level Rust FFI loader and primitives |
-| `internal/rust_ffi.py` | Impure | Centralized Rust operation wrappers (preferred) |
-| `compat/loaders.py` | Impure | Optional dependency lazy loading machinery |
-| `conf/loaders.py` | Impure | Configuration file loading, caching, Gaggle construction |
+| `attack/metrics_dispatch.py` | Pure | Sending metrics to the right place |
+| `internal/rust.py` | Impure | Loads the Rust extension |
+| `internal/rust_ffi.py` | Impure | Wrappers around the Rust operations. Use these |
+| `compat/loaders.py` | Impure | Loads optional dependencies when they're needed |
+| `conf/loaders.py` | Impure | Reads and caches configuration, builds gaggles from it |
 
-### Boundary Layer Pattern
+### Check once, at the door
 
-Validation and defensive code belong at **module boundaries** where untrusted input enters:
+Checks belong where untrusted input comes in:
 
-- CLI argument parsing (`main.py`)
-- Public API entry points (`Glitchling.__init__`, `Attack.__init__`)
-- Configuration loaders (`conf/` module)
+- The CLI's argument parsing (`main.py`)
+- The public API (`Glitchling.__init__`, `Attack.__init__`)
+- The configuration loaders (`conf/`)
 
-Core transformation functions **inside** these boundaries should:
+Past the door, functions should trust what they're handed. In there, please don't:
 
-- Trust that inputs are already validated
-- NOT check for `None` on required parameters
-- NOT re-validate types that the boundary already checked
-- NOT add defensive `try/except` around trusted calls
+- Check for `None` on a required parameter
+- Check a type that's already been checked
+- Wrap a trusted call in `try/except`, just in case
 
-### Example: Correct Pattern
+### What that looks like
 
 ```python
 # In validation.py (boundary layer)
@@ -203,7 +212,7 @@ def validate_rate(rate: float | None) -> float:
 
 # In typogre.py (uses boundary layer, trusts result)
 def fatfinger(text: str, rate: float, ...) -> str:
-    # rate is already validated - just use it
+    # rate has already been checked, so just use it
     return keyboard_typo_rust(
         text,
         rate,
@@ -215,12 +224,12 @@ def fatfinger(text: str, rate: float, ...) -> str:
     )
 ```
 
-### Example: Anti-Pattern
+### What it shouldn't look like
 
 ```python
-# DON'T: Re-validate everywhere
+# Please don't
 def some_pure_transform(text: str, rate: float) -> str:
-    # Bad: re-validating what boundary should have checked
+    # All of this was already checked at the door
     if rate is None:
         raise ValueError("rate cannot be None")
     if not isinstance(rate, (int, float)):
@@ -230,48 +239,29 @@ def some_pure_transform(text: str, rate: float) -> str:
     # ... actual logic
 ```
 
-### Import Conventions
+### Import rules
 
-Pure modules must follow strict import rules:
+A pure module can only import the standard library and other pure modules. That rules out `glitchlings.internal`, `glitchlings.compat.loaders`, `glitchlings.conf.loaders` and anything else that does something when it's imported.
 
-1. **Pure modules** can only import from:
-   - Python standard library
-   - Other pure modules
+If you only need an import for a type hint, put it behind a guard:
 
-2. **Pure modules** must NOT import:
-   - `glitchlings.internal.rust`
-   - `glitchlings.compat`
-   - Any module that triggers side effects at import time
+```python
+from typing import TYPE_CHECKING
 
-3. **Use TYPE_CHECKING guards** for type-only imports:
-
-   ```python
-   from typing import TYPE_CHECKING
-
-   if TYPE_CHECKING:
-       from glitchlings.zoo.core import Glitchling
-   ```
-
-### Enforcement
-
-The architecture is enforced by automated tests in `tests/test_purity_architecture.py`:
-
-```bash
-pytest tests/test_purity_architecture.py -v
+if TYPE_CHECKING:
+    from glitchlings.zoo.core import Glitchling
 ```
 
-These tests verify:
+### Keeping everyone honest
 
-- Pure modules don't import impure modules
-- Pure modules only use stdlib imports
-- All pure modules have docstrings documenting their purity guarantees
+There's a test for all this:
 
-### Why This Matters for AI Agents
+```bash
+pytest tests/core/test_purity_architecture.py -v
+```
 
-AI coding agents tend to add defensive checks everywhere. This architecture makes it explicit:
+It keeps a list of the pure modules and fails if one of them imports something it shouldn't. If you add a pure module, give it a docstring and add it to the list.
 
-- If you're in a `pure/` or `transforms/` module: **trust your inputs**
-- If you're at a boundary: **validate thoroughly once**
-- If you're unsure: check which layer the file belongs to
+### If you're an AI agent
 
-This reduces noise in the codebase and makes the agent-written code more consistent with human-written code.
+Hello! Before you add a check, find the file in the table above. If it's a pure module, trust your inputs. If it's a boundary, check everything once and do it properly.

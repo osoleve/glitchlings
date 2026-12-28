@@ -1,33 +1,35 @@
 # Determinism Guide
 
-Glitchlings are deterministic by design. Same seed + same input = same output, every time, on every machine. This matters because reproducible experiments are the foundation of trustworthy research—and because debugging non-deterministic corruption is a special kind of hell.
+Same seed, same input, same output. Every time, on every machine. If you can't reproduce an experiment then you don't really have a result, and debugging corruption that changes every time you run it is a special kind of hell.
 
 ## How Seeds Work
 
-Every glitchling owns a private `random.Random` instance. It never touches Python's global RNG state, so glitchlings don't interfere with each other or with your other code.
+Every glitchling has its own private `random.Random`. Nobody touches Python's global RNG, so glitchlings can't interfere with each other or with the rest of your code.
 
 ### Individual Glitchlings
 
-Pass `seed=` on construction:
+Pass `seed=` when you construct one:
 
 ```python
 from glitchlings import Typogre
 
 typo = Typogre(rate=0.1, seed=42)
-typo("Hello world")  # Always the same output
-typo("Hello world")  # Same again
+typo("Hello world")  # The same every time you run this script
+typo("Hello world")  # The next draw from the same RNG, so it can come out different
 ```
 
-Reset the RNG mid-run with `reset_rng()` if you need to replay:
+Calling a lone glitchling moves its RNG along. If you want the first answer again, reset it:
 
 ```python
 typo.reset_rng()
-typo("Hello world")  # Back to the original output
+typo("Hello world")  # Back to the first output
 ```
+
+(Jargoyle and Pedant are the exceptions. If you give them a seed, they use it fresh on every call.)
 
 ### Gaggles
 
-Pass `seed=` to the Gaggle, and it derives per-glitchling seeds automatically:
+Give the Gaggle one `seed=` and it works out a seed for everybody in it:
 
 ```python
 from glitchlings import Gaggle, Typogre, Mim1c
@@ -35,33 +37,30 @@ from glitchlings import Gaggle, Typogre, Mim1c
 gaggle = Gaggle([Typogre(rate=0.02), Mim1c(rate=0.01)], seed=404)
 ```
 
-The derived seeds depend on:
-
-- The master seed you provide
-- Each glitchling's class name
-- The order of glitchlings in the roster
+Those seeds come from three things: your master seed, each glitchling's name, and where it sits in the list.
 
 !!! warning "Roster Order Matters"
-    Changing the order of glitchlings changes their derived seeds, even if the master seed stays the same. If you need identical output, keep the roster order stable.
+    Shuffle the list and everybody gets a different seed, even if the master seed hasn't changed. If you need the same output, keep the same order.
+
+A Gaggle of built-in glitchlings doesn't drift between calls the way a lone one does. The same text gets the same corruption no matter how many times you call it, or what you corrupted before it.
 
 ### Attack Helper
 
-The `Attack` class follows the same pattern:
+`Attack` works the same way:
 
 ```python
 from glitchlings.attack import Attack
 from glitchlings import Typogre
 
-# Seed controls the internal Gaggle
 attack = Attack([Typogre(rate=0.02)], seed=404)
 result = attack.run("Hello world")  # Reproducible
 ```
 
-If you pass an existing Gaggle or Glitchling, Attack clones it before applying the seed—so your original instance stays untouched.
+If you hand it a Gaggle or a Glitchling you already made, it works on a copy, so its seed doesn't leak into yours.
 
 ### Dataset Corruption
 
-Dataset wrappers inherit their Gaggle's seed:
+Datasets use the Gaggle's seed:
 
 ```python
 from glitchlings import Gaggle, Typogre
@@ -69,18 +68,21 @@ from glitchlings.dlc.huggingface import GlitchedDataset
 
 gaggle = Gaggle([Typogre(rate=0.02)], seed=404)
 corrupted = gaggle.corrupt_dataset(dataset, columns=["text"])
-# Reproducible across runs
 ```
 
-### Rust Pipeline
+What happens to a row depends on its text and the seed. Reordering the rows or changing the batch size won't change the corruption, and two identical rows get identical damage. If you're training for several epochs and want fresh noise in each one, you'll have to change the seed yourself.
 
-Seeds are forwarded to the compiled Rust pipeline. Keep your master seed stable across runs, and both Python and Rust will produce identical output.
+### Rust
 
-## Common Pitfalls
+The corrupting itself happens in Rust, which gets handed the same seeds. There's nothing extra for you to do.
+
+## Ways to Break It
+
+This part is for when you're writing your own glitchling.
 
 ### Unstable Ordering
 
-When sampling from a set or dictionary, Python's iteration order can vary. Always sort before sampling:
+A set of strings can come out in a different order every time Python starts. Sort it before you sample from it:
 
 ```python
 # BAD: order may vary
@@ -94,7 +96,7 @@ selected = rng.sample(candidates, 3)
 
 ### Global RNG State
 
-Never use `random.choice()` or `random.shuffle()` directly. Always go through the glitchling's `self.rng`:
+Don't call `random.choice()` or `random.shuffle()` directly. Go through the glitchling's own `self.rng`:
 
 ```python
 # BAD: touches global state
@@ -107,39 +109,29 @@ selected = self.rng.choice(options)
 
 ### Floating-Point Comparisons
 
-If you're making decisions based on `rate < threshold`, remember that floating-point arithmetic isn't always exact. Stick to `<=` or `<` consistently.
+Floating-point arithmetic isn't always exact, so if you're comparing a rate to a threshold, pick `<` or `<=` and use the same one everywhere.
 
 ### External Data
 
-If your glitchling loads data from a file (like a homophone dictionary), sort the data on load. File system order can vary between machines.
+If you load data from files (a dictionary of homophones, say), sort it when you load it. Different machines can list the same directory in a different order.
 
-## Debugging Non-Determinism
+## Finding the Leak
 
-If your glitchling produces different output for the same seed and input, check these in order:
+If you're getting different output for the same seed and input, check these in order:
 
-1. **Set vs. dict iteration** — Sort before sampling
-2. **Direct `random` calls** — Route through `self.rng`
-3. **Candidate pool ordering** — Sort before shuffle/sample
-4. **External file loading** — Sort on read
-5. **Insufficient sort keys** — Add secondary keys if primary keys can tie
+1. **Sets.** Sort before you sample.
+2. **Direct `random` calls.** Send them through `self.rng`.
+3. **Candidate pools.** Sort before you shuffle or sample.
+4. **Data files.** Sort on load.
+5. **Ties.** If two things can sort equal, add another key.
 
-The test suite includes `tests/core/test_glitchlings_determinism.py` which runs each glitchling multiple times with the same seed and asserts identical output. Run it to verify your changes:
+`tests/core/test_glitchlings_determinism.py` runs the built-in glitchlings twice with the same seed and makes sure they agree with themselves. Add yours to it, then run it:
 
 ```bash
 pytest tests/core/test_glitchlings_determinism.py -v
 ```
 
-## Quick Checklist
-
-Before shipping a new glitchling or modification:
-
-- [ ] Pass `seed=` on construction
-- [ ] Use `self.rng` for all random operations
-- [ ] Sort any sets/dicts before sampling
-- [ ] Sort external data on load
-- [ ] Run the determinism test suite
-
 ## See Also
 
-- [Development Guide](development.md) — Testing and contribution workflow
-- [Attack Helper](attack.md) — How Attack handles seed propagation
+- [Development Guide](development.md): the rest of the tests, and how to contribute
+- [Attack Helper](attack.md): what Attack does with seeds

@@ -1,67 +1,17 @@
 # Analysis Tools
 
-The attack module provides four analysis tools for systematically exploring how corruption affects tokenization. Each tool answers a different question:
+One [`Attack`](attack.md) tells you what happened once. These four tell you whether to believe it:
 
-| Tool | Question It Answers |
+| Tool | What you're asking |
 |------|---------------------|
-| **SeedSweep** | "How variable are the results across random seeds?" |
-| **GridSearch** | "What parameter values produce the best results?" |
-| **compare_tokenizers** | "Which tokenizer is most affected by this corruption?" |
-| **compare_glitchlings** | "Which corruption strategy is most effective?" |
-
-## When to Use Each Tool
-
-### Use SeedSweep when...
-
-You want to understand the **statistical distribution** of outcomes rather than a single point estimate:
-
-- Reporting robust metrics with confidence intervals
-- Detecting high-variance corruption strategies
-- Finding seeds that produce extreme outcomes
-- Validating that corruption effects are consistent
-
-**Intuition:** A single seed might give you an unusually high or low result. SeedSweep runs many seeds and tells you the mean, standard deviation, min, max, and median—giving you a complete picture of what to expect.
-
-### Use GridSearch when...
-
-You want to **tune parameters** for a specific goal:
-
-- Finding the corruption rate that maximizes token disruption
-- Discovering the "sweet spot" where corruption is noticeable but text remains readable
-- Systematically exploring how multiple parameters interact
-- Optimizing for a specific metric threshold
-
-**Intuition:** Instead of manually trying `rate=0.01`, `rate=0.02`, etc., GridSearch tests all combinations and ranks them by your chosen metric.
-
-### Use compare_tokenizers when...
-
-You want to understand **tokenizer sensitivity**:
-
-- Comparing how different models would perceive the same corruption
-- Finding which tokenizer is most robust to your corruption
-- Demonstrating that BPE tokenizers fragment differently on corrupted text
-- Benchmarking across tokenizer generations (GPT-2 vs GPT-4)
-
-**Intuition:** The same corrupted text can look very different to different tokenizers. One tokenizer might see it as 5 tokens, another as 15 tokens with completely different IDs.
-
-### Use compare_glitchlings when...
-
-You want to **compare corruption strategies**:
-
-- Determining which glitchling is most disruptive for your use case
-- Creating a "most effective attacker" profile
-- Understanding which corruption type produces specific effects
-- Building intuition about different corruption modes
-
-**Intuition:** Typos, homophone swaps, and Unicode confusables are all "corruption," but they affect tokenization in fundamentally different ways.
-
----
+| **SeedSweep** | "Did I just get a weird seed?" |
+| **GridSearch** | "How far do I have to turn this up?" |
+| **compare_tokenizers** | "Which tokenizer takes this the hardest?" |
+| **compare_glitchlings** | "Who does the most damage?" |
 
 ## SeedSweep
 
-Runs the same attack configuration across many random seeds to collect aggregate statistics.
-
-### Basic Usage
+Any one seed can be unusually kind or unusually mean. SeedSweep runs the same attack with a whole lot of them and gives you the mean, standard deviation, min, max and median, so you know what's typical and how much it moves around.
 
 ```python
 from glitchlings import Typogre, SeedSweep
@@ -72,29 +22,19 @@ result = sweep.run("Hello world", seeds=range(100))
 print(result.summary())
 ```
 
-### Understanding the Output
+### Reading the numbers
 
 ```python
-# Aggregate statistics per metric
 print(result.aggregate_stats["normalized_edit_distance"])
 # {"mean": 0.15, "std": 0.02, "min": 0.10, "max": 0.22, "median": 0.14}
 ```
 
-The aggregate stats tell you:
+A big `std` means the seed is doing a lot of the work, so don't report a result from a single one. If you need it to settle down, try a longer text or a higher rate. If `min` and `max` are far apart but `std` is small, you've got a few oddballs, and they're worth a look.
 
-- **mean**: The expected value across random seeds
-- **std**: How much variation to expect (higher = less predictable)
-- **min/max**: The extremes you might encounter
-- **median**: The typical case (robust to outliers)
-
-**When std is high:** Your corruption is highly variable. Consider using a higher rate for more consistent effects, or a different glitchling for more predictable outcomes.
-
-**When min and max differ significantly:** There's a wide range of possible outcomes. If you need consistency, you may want to control the seed or adjust parameters.
-
-### Finding Extreme Seeds
+### Finding the oddballs
 
 ```python
-# Find seeds that produced high disruption
+# Seeds that did a lot of damage
 high_impact = result.filter_by_metric(
     "normalized_edit_distance",
     min_value=0.2  # Only seeds with NED >= 0.2
@@ -104,9 +44,9 @@ for seed, attack_result in high_impact.items():
     print(f"Seed {seed}: {attack_result.corrupted}")
 ```
 
-**Use case:** Finding "adversarial" seeds that maximize disruption, or "benign" seeds that minimize it.
+Use `max_value` to go the other way and find the seeds that barely touched it.
 
-### Progress Monitoring
+### Watching it go
 
 ```python
 def on_progress(completed):
@@ -119,9 +59,9 @@ result = sweep.run(
 )
 ```
 
-### Early Stopping
+### Quitting early
 
-Stop the sweep when you find what you're looking for:
+If you only need one seed that does what you want, stop when you find it:
 
 ```python
 result = sweep.run(
@@ -129,16 +69,14 @@ result = sweep.run(
     seeds=range(10000),
     early_stop=lambda seed, result: result.metrics["normalized_edit_distance"] > 0.5,
 )
-print(f"Found high-disruption seed: {result.seeds[-1]}")
+print(f"Last seed tried: {result.seeds[-1]}")
 ```
 
 ---
 
 ## GridSearch
 
-Systematically searches parameter combinations to find optimal settings.
-
-### Basic Usage
+You could try `rate=0.01`, and then `rate=0.02`, and then lose track of which one you liked. GridSearch tries every combination you give it and ranks them by whichever metric you care about.
 
 ```python
 from glitchlings import Typogre, GridSearch
@@ -148,71 +86,59 @@ grid = GridSearch(
     param_grid={"rate": [0.01, 0.05, 0.1, 0.2]},
     tokenizer="cl100k_base",
 )
-result = grid.run("Hello world", rank_by="normalized_edit_distance")
+result = grid.run("Hello world", rank_by="normalized_edit_distance", minimize=False)
 
 print(result.summary())
-print(f"Best rate: {result.best_point.params['rate']}")
+print(f"Most damage at rate: {result.best_point.params['rate']}")
 ```
 
-### Multi-Parameter Search
+!!! warning "Which way is best?"
+    `minimize` is `True` unless you say otherwise, so for edit distance the "best" point is the one that did the *least* damage. If you're looking for the most, pass `minimize=False`.
 
-Search across multiple parameters simultaneously:
+### More than one parameter
 
 ```python
 grid = GridSearch(
     Typogre,
     param_grid={
         "rate": [0.01, 0.05, 0.1],
-        "transpose_rate": [0.0, 0.2, 0.4],
-        "insert_rate": [0.0, 0.1, 0.2],
+        "shift_slip_rate": [0.0, 0.05, 0.1],
+        "motor_weighting": ["uniform", "wet_ink", "hastily_edited"],
     },
     tokenizer="cl100k_base",
 )
 result = grid.run(text, rank_by="normalized_edit_distance", minimize=False)
 ```
 
-This tests all 27 combinations (3 × 3 × 3) and finds the most disruptive configuration.
+That's all 27 combinations (3 × 3 × 3). It gets out of hand fast: four parameters with ten values each is 10,000 runs, so start small.
 
-### Ranking Direction
-
-- `minimize=True` (default): Lower metric values are better (e.g., minimize error)
-- `minimize=False`: Higher metric values are better (e.g., maximize disruption)
+### Digging through the results
 
 ```python
-# Find most disruptive configuration
-result = grid.run(text, rank_by="normalized_edit_distance", minimize=False)
-
-# Find configuration with minimal token changes
-result = grid.run(text, rank_by="subsequence_retention", minimize=False)
-```
-
-### Interpreting Results
-
-```python
-# View all tested combinations
+# Everything it tried
 for point in result.points:
     print(f"{point.params} -> NED={point.metrics['normalized_edit_distance']:.4f}")
 
-# Filter by metric threshold
+# Enough damage to notice, not so much you can't read it
 good_configs = result.filter_by_metric(
     "normalized_edit_distance",
     min_value=0.1,
     max_value=0.3,
 )
 
-# Filter by specific parameter values
+# Just the runs with a particular setting
 low_rate_configs = result.filter_by_params(rate=0.01)
 ```
 
-### Base Parameters
+### Holding something still
 
-Set default parameters that aren't being searched:
+Use `base_params` for the settings you aren't searching over:
 
 ```python
 grid = GridSearch(
     Typogre,
     param_grid={"rate": [0.01, 0.05, 0.1]},
-    base_params={"transpose_rate": 0.5},  # Fixed for all combinations
+    base_params={"keyboard": "DVORAK"},  # Same for every combination
 )
 ```
 
@@ -220,9 +146,7 @@ grid = GridSearch(
 
 ## compare_tokenizers
 
-Applies the same corruption once, then tokenizes with multiple tokenizers to compare how each perceives the result.
-
-### Basic Usage
+This one corrupts your text once, then runs the same result through as many tokenizers as you like.
 
 ```python
 from glitchlings import Typogre, compare_tokenizers
@@ -237,46 +161,43 @@ result = compare_tokenizers(
 print(result.summary())
 ```
 
-### Why Tokenizers Matter
+### Why bother?
 
-Consider the corrupted string "Hé11o wör1d":
+Because the same typo isn't the same typo to everybody. Say you've got "Hé11o wör1d". One tokenizer might see this:
 
-- **cl100k_base** might tokenize it as: `["H", "é", "11", "o", " wör", "1", "d"]`
-- **gpt2** might tokenize it as: `["H", "é", "1", "1", "o", " w", "ö", "r", "1", "d"]`
+`["H", "é", "11", "o", " wör", "1", "d"]`
 
-Same text, completely different token sequences. This affects:
+And another might see this:
 
-- **Token count**: More tokens = more cost per API call
-- **Attention patterns**: Different token boundaries change what the model "sees"
-- **Embeddings**: Token IDs map to different embedding vectors
+`["H", "é", "1", "1", "o", " w", "ö", "r", "1", "d"]`
 
-### Understanding the Comparison
+You can still read it just fine. But one model got seven tokens and the other got ten, they aren't the same tokens, and you're paying by the token.
+
+### Looking closer
 
 ```python
-# Metrics side-by-side
+# Metrics side by side
 for metric, values in result.metric_comparison.items():
     print(f"{metric}:")
     for tokenizer, value in values.items():
         print(f"  {tokenizer}: {value:.4f}")
 
-# Token count changes
+# How much longer did it get?
 for entry in result.entries:
     input_count = len(entry.result.input_tokens)
     output_count = len(entry.tokens)
     print(f"{entry.tokenizer_name}: {input_count} -> {output_count} tokens")
 ```
 
-### Use Case: Finding Robust Tokenizers
+If you're trying to find the tokenizer that holds up best, use a long text and look for the lowest edit distance:
 
 ```python
-# Which tokenizer handles typos best?
 result = compare_tokenizers(
     long_text,
     Typogre(rate=0.05),
-    tokenizers=["cl100k_base", "o200k_base", "gpt2", "r50k_base"],
+    tokenizers=["cl100k_base", "o200k_base", "gpt2"],
 )
 
-# Lower NED = less affected by corruption
 for entry in result.entries:
     ned = entry.metrics["normalized_edit_distance"]
     print(f"{entry.tokenizer_name}: NED={ned:.4f}")
@@ -286,15 +207,13 @@ for entry in result.entries:
 
 ## compare_glitchlings
 
-Compares multiple corruption strategies on the same text with the same tokenizer.
-
-### Basic Usage
+The other way around: one text, one tokenizer, and as many glitchlings as you care to line up.
 
 ```python
-from glitchlings import Typogre, Mim1c, Wherewolf, compare_glitchlings
+from glitchlings import SAMPLE_TEXT, Typogre, Mim1c, Wherewolf, compare_glitchlings
 
 result = compare_glitchlings(
-    "Hello world",
+    SAMPLE_TEXT,
     [
         ("typogre", Typogre(rate=0.05)),
         ("confusables", Mim1c(rate=0.05)),
@@ -306,37 +225,40 @@ result = compare_glitchlings(
 print(result.summary())
 ```
 
-### Finding the Most Disruptive Strategy
+Give it something longer than "Hello world". At a rate of 0.05, Mim1c and Wherewolf will usually leave that alone.
+
+### Picking a winner
 
 ```python
-# Rank by disruption (higher NED = more disruptive)
+# Higher NED = more damage
 ranked = result.rank_by("normalized_edit_distance", minimize=False)
 
-print("Most disruptive strategies:")
+print("Most disruptive:")
 for entry in ranked[:3]:
     print(f"  {entry.name}: NED={entry.metrics['normalized_edit_distance']:.4f}")
 ```
 
-### Understanding Different Corruption Modes
+### What to expect
 
-Different glitchlings affect metrics differently:
+Roughly, anyway. Your text and your tokenizer get a vote.
 
-| Corruption Type | Typical Effect |
+| Who | What tends to happen |
 |-----------------|----------------|
-| **Typogre** (typos) | Moderate NED, high MSI (fragments tokens) |
-| **Mim1c** (Unicode) | Low NED if confusables map to same tokens, otherwise high |
-| **Wherewolf** (homophones) | Variable—depends on tokenizer vocabulary |
-| **Rushmore** (word shuffle) | High NED, low SR (reordering destroys sequence) |
+| **Typogre** (typos) | Words break into fragments, so the token count goes up along with the edit distance |
+| **Mim1c** (lookalikes) | Same idea, but worse for its size, since the replacement characters are rare |
+| **Wherewolf** (homophones) | Usually one ordinary word traded for another, so it depends on how your tokenizer splits them |
+| **Rushmore** (dropped and swapped words) | The tokens are mostly still good, but some are missing or out of order, so retention drops |
+
+You can also line up one glitchling against itself:
 
 ```python
-# Compare character-level vs word-level corruption
 result = compare_glitchlings(
     text,
     [
         ("char_typos", Typogre(rate=0.05)),
-        ("word_drop", Rushmore(rate=0.05, drop_rate=1.0, dup_rate=0.0, swap_rate=0.0)),
-        ("word_dup", Rushmore(rate=0.05, drop_rate=0.0, dup_rate=1.0, swap_rate=0.0)),
-        ("word_swap", Rushmore(rate=0.05, drop_rate=0.0, dup_rate=0.0, swap_rate=1.0)),
+        ("word_drop", Rushmore(modes="delete", rate=0.05)),
+        ("word_dup", Rushmore(modes="duplicate", rate=0.05)),
+        ("word_swap", Rushmore(modes="swap", rate=0.05)),
     ],
     tokenizer="cl100k_base",
 )
@@ -344,56 +266,50 @@ result = compare_glitchlings(
 
 ---
 
-## Export and Integration
+## Getting the numbers out
 
-All result classes support data export for further analysis.
-
-### CSV Export
+### CSV
 
 ```python
-# SeedSweep
 sweep_result.export_csv("sweep_results.csv")
-
-# GridSearch
 grid_result.export_csv("grid_results.csv", include_params=True)
-
-# Comparisons
 comparison_result.export_csv("comparison.csv")
 ```
 
-### Pandas Integration
+### pandas
 
-Requires `pip install pandas`:
+You'll need to `pip install pandas` yourself.
 
 ```python
-# SeedSweep -> DataFrame (seeds as index, metrics as columns)
+# SeedSweep: one row per seed, one column per metric
 df = sweep_result.to_dataframe()
-df.describe()  # Statistical summary
+df.describe()
 
-# GridSearch -> DataFrame (params and metrics as columns)
+# GridSearch: a column for each parameter and each metric
 df = grid_result.to_dataframe()
 df.sort_values("normalized_edit_distance")
 
-# Comparison -> DataFrame (names as index, metrics as columns)
+# Comparisons: one row per tokenizer or glitchling
 df = comparison_result.to_dataframe()
-df.plot(kind="bar")  # Visualization
+df.plot(kind="bar")
 ```
 
-### JSON Reports
+### JSON
+
+Everything has a `to_report()`:
 
 ```python
 import json
 
-# All result types have to_report()
 report = result.to_report()
 print(json.dumps(report, indent=2))
 ```
 
 ---
 
-## Combining Tools
+## All four together
 
-The tools work well together for comprehensive analysis:
+Here's one way to use the whole set, starting from "I don't know who to use" and ending with a number you can defend:
 
 ```python
 from glitchlings import (
@@ -404,7 +320,7 @@ from glitchlings import (
 
 text = "The quick brown fox jumps over the lazy dog."
 
-# Step 1: Which glitchling is most effective?
+# Step 1: Who does the most damage?
 glitch_comparison = compare_glitchlings(
     text,
     [
@@ -414,24 +330,24 @@ glitch_comparison = compare_glitchlings(
     ],
     tokenizer="cl100k_base",
 )
-best_glitchling = glitch_comparison.rank_by("normalized_edit_distance", minimize=False)[0]
-print(f"Most effective: {best_glitchling.name}")
+worst = glitch_comparison.rank_by("normalized_edit_distance", minimize=False)[0]
+print(f"Most damage: {worst.name}")
 
-# Step 2: What's the optimal rate for that glitchling?
+# Step 2: How far do we turn it up? (Say it was Typogre)
 grid = GridSearch(
-    Typogre,  # Using the winner
+    Typogre,
     param_grid={"rate": [0.01, 0.02, 0.05, 0.1, 0.15, 0.2]},
 )
 grid_result = grid.run(text, rank_by="normalized_edit_distance", minimize=False)
 best_rate = grid_result.best_point.params["rate"]
-print(f"Optimal rate: {best_rate}")
+print(f"Best rate: {best_rate}")
 
-# Step 3: How consistent is this configuration?
+# Step 3: Was that a fluke?
 sweep = SeedSweep(Typogre(rate=best_rate))
 sweep_result = sweep.run(text, seeds=range(100))
 print(f"NED: {sweep_result.aggregate_stats['normalized_edit_distance']}")
 
-# Step 4: Which tokenizer is most affected?
+# Step 4: Does it depend on the tokenizer?
 tokenizer_comparison = compare_tokenizers(
     text,
     Typogre(rate=best_rate),
@@ -440,30 +356,13 @@ tokenizer_comparison = compare_tokenizers(
 print(tokenizer_comparison.summary())
 ```
 
----
+## Before you run a big one
 
-## Performance Considerations
+- **SeedSweep** keeps every result in memory, tokens and all. For a really big sweep, split the seeds into batches and hang on to each batch's `per_seed_metrics`.
+- **GridSearch** runs one combination at a time, and there are always more combinations than you think.
+- **compare_tokenizers** is cheap, since it only corrupts the text once. **compare_glitchlings** corrupts it again for everybody on the list.
 
-### SeedSweep
-
-- **Memory**: Stores all `AttackResult` objects. For very large sweeps, use `progress_callback` to process incrementally.
-- **Speed**: Linear in number of seeds. Use `early_stop` to terminate early when you find what you need.
-
-### GridSearch
-
-- **Combinatorial explosion**: A grid with 4 parameters × 10 values each = 10,000 combinations. Start small and expand.
-- **Independence**: Each combination is independent—could be parallelized in future versions.
-
-### Comparisons
-
-- **Same corruption**: `compare_tokenizers` applies corruption once, then re-tokenizes. Very efficient.
-- **Different corruptions**: `compare_glitchlings` runs corruption separately for each. Cost scales with number of glitchlings.
-
----
-
-## API Reference
-
-For complete method signatures and parameters, see the source code or use Python's built-in help:
+For the full signatures, ask Python:
 
 ```python
 from glitchlings import SeedSweep, GridSearch

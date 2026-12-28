@@ -7,7 +7,7 @@ pipelines for text corruption and augmentation.
 Requirements:
     pip install glitchlings pandas
     # For full DataDesigner integration:
-    pip install data-designer glitchlings-nemo
+    pip install data-designer
 """
 
 from __future__ import annotations
@@ -240,7 +240,7 @@ def demo_datadesigner_integration() -> None:
         print("DataDesigner Integration (requires data-designer package)")
         print("=" * 60)
         print("\nSkipping DataDesigner demo (data-designer not installed)")
-        print("Install with: pip install data-designer glitchlings-nemo")
+        print("Install with: pip install data-designer")
         print("\nExample code would look like:")
         print(
             """

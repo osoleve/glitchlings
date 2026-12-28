@@ -2,7 +2,7 @@
 
 *"What a nice word. Would be a shame if something happened to it..."*
 
-Typogre is the classic keyboard gremlin—it simulates fat-finger typing errors by swapping characters with their keyboard neighbors, dropping spaces, doubling letters, and occasionally holding Shift too long. The result is text that looks like it was typed in a hurry by someone who never learned to touch-type.
+Typogre has fat fingers. It hits the key next to the one it wanted, drops letters, doubles them, puts them in the wrong order, loses spaces, and sometimes leans on Shift too long. You end up with text that looks like it was typed in a hurry by somebody who never learned to touch-type.
 
 ## Stats
 
@@ -16,70 +16,61 @@ Typogre is the classic keyboard gremlin—it simulates fat-finger typing errors 
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `rate` | float | 0.02 | Probability of error at each character position |
-| `keyboard` | str | `"CURATOR_QWERTY"` | Keyboard layout for adjacency lookups |
-| `shift_slip_rate` | float | 0.0 | Probability of Shift modifier slippage |
-| `shift_slip_exit_rate` | float | None | How quickly Shift slippage ends |
-| `motor_weighting` | str | `"uniform"` | Biomechanical error weighting (see below) |
-| `seed` | int | None | Deterministic seed for reproducibility |
+| `rate` | float | 0.02 | How many typos to make, as a fraction of the characters |
+| `keyboard` | str | `"CURATOR_QWERTY"` | Which [keyboard](../keyboard-layouts.md) it's typing on |
+| `shift_slip_rate` | float | 0.0 | How likely it is to start leaning on Shift |
+| `shift_slip_exit_rate` | float | None | How quickly it lets go again (half of `shift_slip_rate` if you don't say) |
+| `motor_weighting` | str | `"uniform"` | Which fingers to blame (see below) |
+| `seed` | int | None | For getting the same result twice |
 
-## Behaviour
+## Behavior
 
-Typogre uses keyboard adjacency maps to determine which keys are "nearby" on a physical keyboard. When it corrupts a character, it picks a neighbor based on the layout. This produces realistic typos—the kind where your finger slipped one key over.
+When Typogre hits a wrong key, it's one that's next to the right one on the keyboard you picked, so the mistakes look like something a person would do.
 
-**Modifier slippage** adds another dimension: when `shift_slip_rate` is non-zero, Typogre simulates holding Shift too long, producing bursts like "HELlo" instead of "Hello". This happens *before* the standard fat-finger errors.
+**Shift slippage** is separate. Turn on `shift_slip_rate` and you'll get bursts like "HELlo", where it held Shift too long. That happens first, and then the ordinary typos go on top.
 
 !!! tip "Usage Tips"
-    - Use `rate=0.005–0.01` for gentle, realistic noise. Higher rates produce obviously corrupted text.
-    - Set `keyboard="DVORAK"` or `keyboard="AZERTY"` to match your target population's hardware.
-    - Enable `shift_slip_rate` for bursty modifier errors.
-    - Combine with [Rushmore](rushmore.md) deletions to simulate hurried note-taking.
+    - For gentle, realistic noise, stay around `rate=0.005` to `0.01`. Higher than that and people will notice.
+    - Match the keyboard to the people you're simulating. Somebody in France is making AZERTY typos.
+    - Add some [Rushmore](rushmore.md) for the full "notes I took while somebody was still talking" look.
 
 ## Motor Coordination Weighting
 
-Typogre supports biomechanically-informed error weights derived from the [Aalto 136M Keystrokes dataset](https://userinterfaces.aalto.fi/136Mkeystrokes/). Typos aren't just distributed geometrically by keyboard layout, they're also distributed by whether they occur when using the same finger twice, the same hand twice, or switching hands between keys.
+Keyboard layout isn't the only thing that decides which typos you see. It also matters which fingers were involved. If you use the same finger twice in a row, your hand knows it did something wrong and you usually go back and fix it. If the two keys were on different hands, the mistake feels fine and slips right through.
 
-### Weighting Modes
+The weights come from the [Aalto 136M Keystrokes dataset](https://userinterfaces.aalto.fi/136Mkeystrokes/).
 
-| Mode | Description | Use Case |
+| Mode | What it does | What you get |
 |------|-------------|----------|
-| `uniform` | All keyboard neighbors equally likely (default) | Original behavior, maximum chaos |
-| `wet_ink` | Cross-hand errors slip through; same-finger errors are caught | Simulates errors participants didn't catch |
-| `hastily_edited` | Same-finger errors occur most often | Simulates errors participants fixed mid-stream |
+| `uniform` | Every neighboring key is equally likely (default) | Plain old typos |
+| `wet_ink` | Same-finger mistakes get caught, cross-hand ones slip through | The typos that are still there when somebody hits send |
+| `hastily_edited` | Same-finger mistakes come up most | The typos people make before they go back and fix them |
 
-### How It Works
+Here's what those look like on a keyboard:
 
-- **Same-finger transitions** (e.g., 'e' → 'd', both left middle finger): Errors feel "wrong" and are often caught
-- **Same-hand transitions** (e.g., 'e' → 'f', same hand, different fingers): Lower error detection
-- **Cross-hand transitions** (e.g., 'e' → 'j', alternating hands): Errors feel "normal" and slip through
-
-### Example
+- **Same finger** ("e" then "d", both left middle finger): feels wrong, usually caught.
+- **Same hand** ("e" then "f"): caught less often.
+- **Cross hand** ("e" then "j"): feels normal, slips through.
 
 ```python
 from glitchlings import Typogre
 
-# Default uniform weighting (original behavior)
+# Every neighbor is fair game
 typo = Typogre(rate=0.1)
 
-# Wet ink: uncorrected errors that survive to final output
+# What survived to the final draft
 typo_wet = Typogre(rate=0.1, motor_weighting="wet_ink")
 
-# Hastily edited: raw typing patterns before correction
+# What the keyboard saw
 typo_hasty = Typogre(rate=0.1, motor_weighting="hastily_edited")
 ```
+
+The finger assignments are for touch typing on QWERTY, and they stay that way if you change `keyboard`.
 
 ### Citation
 
 > Dhakal, V., Feit, A. M., Kristensson, P. O., & Oulasvirta, A. (2018). Observations on Typing from 136 Million Keystrokes. *CHI '18*. https://doi.org/10.1145/3173574.3174220
 
-## Complementary Glitchlings
+## Works Well With
 
-- **[Mim1c](mim1c.md)** — Unicode confusables for visual deception alongside keyboard typos
-- **[Scannequin](scannequin.md)** — OCR-style errors for document scanning scenarios
-- **[Rushmore](rushmore.md)** — Word-level deletions for hasty-writing simulation
-
-## See Also
-
-- [Keyboard Layouts](../keyboard-layouts.md) — Available adjacency maps (QWERTY, DVORAK, AZERTY, etc.)
-- [Monster Manual](../monster-manual.md) — Full bestiary with all glitchlings
-- [Visual Gallery](../glitchling-gallery.md) — See Typogre output at multiple rates
+[Mim1c](mim1c.md) for characters that only look right, [Scannequin](scannequin.md) if the typed page then went through a scanner, and [Rushmore](rushmore.md) for losing whole words. You can see Typogre at four different rates in the [Visual Gallery](../glitchling-gallery.md).

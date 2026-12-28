@@ -2,7 +2,7 @@
 # /// script
 # requires-python = ">=3.10"
 # dependencies = [
-#     "glitchlings[attack,gutenberg]",
+#     "glitchlings[tok,gutenberg]",
 # ]
 # ///
 """Example: Using Project Gutenberg books with tokenizer analysis tools.
@@ -16,7 +16,7 @@ Usage:
     uv run examples/gutenberg_analysis.py
 
 Or with manual installation:
-    pip install glitchlings[attack,gutenberg]
+    pip install glitchlings[tok,gutenberg]
     python examples/gutenberg_analysis.py
 """
 

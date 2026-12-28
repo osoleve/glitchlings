@@ -2,7 +2,7 @@
 
 *"Uh oh. The worst person you know just bought a thesaurus."*
 
-Jargoyle is a lexical shapeshifter that swaps words for their synonyms—or near-synonyms, or vaguely-related terms from themed dictionaries. The result is text that means approximately the same thing but reads like it was written by someone trying too hard.
+Jargoyle swaps your words for other words. Sometimes they're synonyms, sometimes they're near-synonyms, and with some of the themed dictionaries they're only vaguely acquainted. You end up with text that means approximately the same thing but reads like it was written by someone who's trying too hard.
 
 ## Stats
 
@@ -16,27 +16,27 @@ Jargoyle is a lexical shapeshifter that swaps words for their synonyms—or near
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `lexemes` | str | `"synonyms"` | Which dictionary to use for swaps |
-| `mode` | str | `"drift"` | `"drift"` for random selection, `"literal"` for first match |
-| `rate` | float | 0.01 | Probability of swapping each eligible word |
-| `seed` | int | None | Deterministic seed for reproducibility |
+| `lexemes` | str | `"synonyms"` | Which dictionary to swap from |
+| `mode` | str | `"drift"` | `"drift"` picks a replacement at random, `"literal"` always takes the first one |
+| `rate` | float | 0.01 | How many of the words it knows to swap. It always swaps at least one if it can. |
+| `seed` | int | None | For getting the same result twice |
 
 ## Bundled Dictionaries
 
-Jargoyle ships with several themed lexeme collections:
-
-| Dictionary | Description | Example Swaps |
+| Dictionary | What's in it | For example |
 |------------|-------------|---------------|
-| `synonyms` | General synonym substitution | quick → swift, fast → rapid |
-| `colors` | Color term variations | red → crimson, blue → azure |
-| `corporate` | Business jargon alternatives | use → leverage, problem → challenge |
-| `academic` | Scholarly vocabulary | show → demonstrate, think → hypothesize |
-| `cyberpunk` | Neon-drenched slang | computer → deck, hacker → razorgirl |
-| `lovecraftian` | Cosmic horror terminology | ancient → eldritch, strange → cyclopean |
+| `synonyms` | Ordinary synonyms | quick → swift, fast → rapid |
+| `colors` | Colors and their neighbors on the palette | red → crimson, blue → azure |
+| `corporate` | Business jargon, and what it means | leverage → utilize, bandwidth → capacity |
+| `academic` | Scholarly vocabulary, and what it means | elucidate → clarify, bifurcate → split |
+| `cyberpunk` | Neon-drenched slang | computer → deck, hacker → netrunner |
+| `lovecraftian` | Cosmic horror | ancient → eldritch, ocean → abyss |
+
+Which way they go matters. `corporate` and `academic` look for the jargon and swap in something plainer, so they'll translate a memo but they won't turn your text into one.
 
 ### Custom Dictionaries
 
-Drop any `*.json` file into `assets/lexemes/` to make it available as a lexeme source. Format:
+Drop a `*.json` file into `assets/lexemes/` and Jargoyle will pick it up. It looks like this:
 
 ```json
 {
@@ -45,7 +45,7 @@ Drop any `*.json` file into `assets/lexemes/` to make it available as a lexeme s
 }
 ```
 
-List available dictionaries at runtime:
+To see what's available:
 
 ```python
 from glitchlings.zoo.jargoyle import list_lexeme_dictionaries
@@ -54,59 +54,49 @@ print(list_lexeme_dictionaries())
 
 ## Modes
 
-**`drift`** (default) — Randomly selects among available synonyms for each word. The `seed` parameter makes this deterministic.
+**`drift`** (the default) picks a replacement at random. Set a `seed` and it'll pick the same ones next time.
 
-**`literal`** — Always picks the first entry in the dictionary. Fully deterministic regardless of seed—useful when you need identical output across runs without managing seeds.
+**`literal`** always takes the first replacement in the list. Call Jargoyle on its own in this mode and it swaps every word it knows, whatever you set `rate` to, so there's nothing left to chance. In a `Gaggle`, `rate` still counts.
 
 ## Examples
+
+The outputs in the comments are there to give you the idea. What you get will depend on the seed.
 
 ```python
 from glitchlings import Jargoyle
 
-# Default: general synonyms with drift
-jarg = Jargoyle(rate=0.3, seed=42)
+# Ordinary synonyms
+jarg = Jargoyle(rate=1.0, seed=42)
 jarg("The quick fox jumps fast over the lazy dog")
-# "The swift fox leaps rapid over the indolent dog"
+# "The swift fox leaps rapid over the lazy dog"
 
-# Color palette shifts
-colors = Jargoyle(lexemes="colors", rate=0.5, seed=42)
-colors("The red car drove under the blue sky")
-# "The crimson car drove under the azure sky"
+# Repaint everything
+colors = Jargoyle(lexemes="colors", rate=1.0, seed=42)
+colors("The red car drove past the blue house")
+# "The crimson car drove past the azure house"
 
-# Corporate buzzword injection
-corp = Jargoyle(lexemes="corporate", rate=0.3, seed=42)
-corp("We need to use this tool to fix the problem")
-# "We need to leverage this solution to address the challenge"
+# Translate from the corporate
+corp = Jargoyle(lexemes="corporate", mode="literal")
+corp("Do you have the bandwidth to leverage this deliverable?")
+# "Do you have the capacity to utilize this output?"
 
 # Cosmic horror mode
-eldritch = Jargoyle(lexemes="lovecraftian", rate=0.4, seed=42)
-eldritch("The ancient temple stood in the dark forest")
-# "The eldritch fane loomed in the tenebrous wood"
+eldritch = Jargoyle(lexemes="lovecraftian", rate=1.0, seed=42)
+eldritch("The ancient book spoke of strange rituals beneath the ocean")
+# "The eldritch tome spoke of unearthly rites beneath the abyss"
 ```
 
 ## When to Use Jargoyle
 
-**Domain shift testing** — See how your model handles vocabulary it wasn't trained on. Academic ↔ casual, technical ↔ lay terminology.
-
-**Paraphrase robustness** — Test whether your model understands meaning or just memorizes surface patterns.
-
-**Style transfer evaluation** — When you need text that means the same thing but sounds different.
-
-**Data augmentation** — Generate training variants that preserve semantics while varying vocabulary.
+- **You suspect your model is matching words instead of meaning.** Swap the words and see if the answer changes.
+- **Your users don't talk like your training data.** Synonyms are a cheap way to find out how much that matters.
+- **You want more training data.** Same example, different vocabulary, as long as you check that the label still holds.
 
 !!! tip "Usage Tips"
-    - Start with `rate=0.01` for subtle drift. Even low rates accumulate—synonym chains can produce surprisingly different text.
-    - Use `mode="literal"` when you need reproducibility without seed management.
-    - The `corporate` and `academic` dictionaries are intentionally absurd. They're for testing, not for actual business communications.
-    - Combine with [Wherewolf](wherewolf.md) to stack semantic drift (Jargoyle) on phonetic drift (Wherewolf).
+    - Start low, around `rate=0.01`. It adds up faster than you'd think.
+    - Synonyms are chosen without regard for context, connotation or good taste. If the exact meaning matters to your task, read some of the output before you trust it.
+    - Jargoyle changes what words mean and [Wherewolf](wherewolf.md) changes how they're spelled. Stack them if you want both at once.
 
-## Complementary Glitchlings
+## Works Well With
 
-- **[Wherewolf](wherewolf.md)** — Phonetic substitution vs. semantic substitution
-- **[Pedant](pedant.md)** — Grammar-focused hypercorrection alongside vocabulary shifts
-- **[Rushmore](rushmore.md)** — Word-level deletions and duplications
-
-## See Also
-
-- [Monster Manual](../monster-manual.md) — Full bestiary with all glitchlings
-- [Visual Gallery](../glitchling-gallery.md) — See Jargoyle output at multiple rates
+[Wherewolf](wherewolf.md) for homophones, [Pedant](pedant.md) for unwanted grammar advice, and [Rushmore](rushmore.md) for dropping words altogether. You can see Jargoyle at four different rates in the [Visual Gallery](../glitchling-gallery.md).

@@ -1,33 +1,33 @@
 # Scannequin
 
-Scannequin introduces OCR-inspired transcription mistakes to emulate noisy document scans. It operates at **document level** to enable document-wide consistency in error patterns.
+*"Isn't it weird how the word 'bed' looks like a bed?"*
 
-- **Scope**: document level (late order).
+Scannequin reads your text the way a scanner would, which is to say badly. An `rn` turns into an `m`, an `O` turns into a `0`, and if you've ever had to clean up OCR you already know the rest. It works on the whole document at once, because a bad scan tends to be bad in the same way from top to bottom.
+
+- **Scope**: document level (late order, but documents go before everything else).
 - **Signature**: `Scannequin(rate=0.02, seed=None, preset=None, profile="default", burst_enter=0.0, burst_exit=0.3, burst_multiplier=3.0, bias_k=0, bias_beta=2.0, space_drop_rate=0.0, space_insert_rate=0.0)`.
 
-## Features
+## How a Scan Goes Bad
 
-### Burst Model (Kanungo et al., 1994)
+### Bursts (Kanungo et al., 1994)
 
-Real document defects are spatially correlated - a coffee stain or fold affects a region, not individual characters. Scannequin uses an HMM with two states:
+A coffee stain doesn't ruin one letter, it ruins a patch. Scannequin models that with an HMM that has two states:
 
-- **Clean state**: Base error rate applies
-- **Harsh state**: Error rate multiplied by `burst_multiplier`
+- **Clean**: errors happen at the base rate
+- **Harsh**: errors happen at the base rate times `burst_multiplier`
 
-Transition probabilities: `P(clean→harsh) = burst_enter`, `P(harsh→clean) = burst_exit`
-
-This produces "bad scan patches" - runs of degraded text that simulate smudges or folds.
+It goes from clean to harsh with probability `burst_enter` and back again with probability `burst_exit`, so the mistakes come in clumps, like they do around a smudge or a fold.
 
 ### Document-Level Bias (UNLV-ISRI, 1995)
 
-Documents scanned under the same conditions exhibit consistent error profiles. At document start, K confusion patterns are randomly selected and amplified by `bias_beta`. This creates the "why does it always turn 'l' into '1' in this document" consistency.
+Pages scanned under the same conditions go wrong in the same ways. Before it starts, Scannequin picks `bias_k` confusions at random and makes them more likely by `bias_beta`. That's how you get a document where you're asking "why does it ALWAYS turn 'l' into '1'?"
 
 ### Whitespace Errors (Smith, 2007; ICDAR)
 
-Models OCR segmentation failures that cause word merges/splits. These happen before character recognition in the real OCR pipeline:
+Real OCR decides where the words are before it decides what the letters are, and it can get that wrong too:
 
-- `space_drop_rate`: Probability of deleting a space (merging words): "the cat" → "thecat"
-- `space_insert_rate`: Probability of inserting a spurious space: "together" → "to gether"
+- `space_drop_rate`: how likely a space is to disappear, as in "the cat" → "thecat"
+- `space_insert_rate`: how likely one is to show up uninvited, as in "together" → "to gether"
 
 ## Parameters
 
@@ -35,7 +35,7 @@ Models OCR segmentation failures that cause word merges/splits. These happen bef
 |-----------|------|---------|-------------|
 | `rate` | float | 0.02 | Base probability of applying a confusion |
 | `seed` | int | None | Deterministic seed |
-| `preset` | str | None | Quality settings. Explicit parameters take precedence. |
+| `preset` | str | None | A bundle of quality settings. Anything you set yourself wins. |
 | `profile` | str | `"default"` | Confusion table and sampling rules. Also accepts `"pleias_print"` and `"pleias_archive"`. |
 | `burst_enter` | float | 0.0 | P(clean → harsh) state transition |
 | `burst_exit` | float | 0.3 | P(harsh → clean) state transition |
@@ -47,7 +47,7 @@ Models OCR segmentation failures that cause word merges/splits. These happen bef
 
 ## Quality Presets
 
-Based on UNLV-ISRI test regimes (Rice et al., 1995):
+You don't have to tune all of that by hand. These are based on the UNLV-ISRI test regimes (Rice et al., 1995):
 
 | Preset | Rate | Burst Enter | Burst Exit | Multiplier | Bias K | Space Drop | Space Insert |
 |--------|------|-------------|------------|------------|--------|------------|--------------|
@@ -58,7 +58,7 @@ Based on UNLV-ISRI test regimes (Rice et al., 1995):
 
 ## Usage Examples
 
-Basic usage with default parameters:
+The basics:
 
 ```python
 from glitchlings import Scannequin
@@ -67,20 +67,20 @@ scan = Scannequin(rate=0.02, seed=42)
 result = scan("The cat sat on the mat")
 ```
 
-Using a quality preset:
+With a preset:
 
 ```python
 fax_scan = Scannequin(preset="fax", seed=42)
 result = fax_scan("Hello world, this is a test document.")
 ```
 
-Using the class method for presets:
+Same thing, if you like class methods better:
 
 ```python
 fax = Scannequin.from_preset("fax", seed=42)
 ```
 
-Enabling burst mode for realistic degradation:
+With bursts turned on:
 
 ```python
 degraded = Scannequin(
@@ -93,15 +93,13 @@ result = degraded("Some regions will have clustered errors like smudges.")
 ```
 
 !!! tip "Usage Tips"
-    - Use presets for quick configuration based on real-world scenarios.
-    - Enable `burst_enter > 0` for spatially correlated errors (simulates physical defects).
-    - Set `bias_k > 0` for consistent error patterns within a document.
-    - Use `space_drop_rate` and `space_insert_rate` to simulate segmentation failures.
-    - Combine with Redactyl to mimic heavily redacted, poorly scanned archives.
+    - Start with a preset, then change what you don't like about it.
+    - Bursts and bias are both off by default. Set `burst_enter` above 0 for stains and folds, and `bias_k` above 0 for a scanner that keeps making the same mistake.
+    - Combine it with [Redactyl](redactyl.md) for the kind of archive that got redacted first and scanned later.
 
 ## Recognizer profiles
 
-The default profile keeps the original seeded behavior and includes these confusions.
+The default profile covers the classics:
 
 - Character shape confusions: rn↔m, cl↔d, li↔h, vv↔w, ri↔n
 - Digit/letter confusions: I↔l↔1, O↔0, B↔8, S↔5, Z↔2, G↔6
@@ -109,10 +107,11 @@ The default profile keeps the original seeded behavior and includes these confus
 
 ### Low-resolution print with Pleias-OCR
 
-Use `profile="pleias_print"` to test how a parser handles misread invoice numbers,
-inventory codes, and printed English. This profile uses counts measured with the
-[Pleias-OCR printed recognizer](https://github.com/Pleias/pleias-ocr).
-Scannequin runs offline with its usual Rust backend. It never renders text or loads a model.
+Use `profile="pleias_print"` when you want to know what your parser does with misread invoice
+numbers, inventory codes and printed English. We counted the mistakes the
+[Pleias-OCR printed recognizer](https://github.com/Pleias/pleias-ocr) made, and this profile makes
+the same kinds, weighted the same way. It's only the counts: Scannequin doesn't render anything or load a
+model, and it runs offline.
 
 ```python
 from glitchlings import Scannequin
@@ -122,13 +121,13 @@ print(scan("Invoice I7O5-8B, batch O17L-D0, order Q5L0."))
 # Invoice 17O5-8B, batch O1TL-D0, order Q5L0.
 ```
 
-A profile determines **which characters change**. A quality preset sets **how
-degraded the scan is**. You can combine them with
+The profile decides **which characters change** and the preset decides **how bad the scan
+is**, so you can combine them with
 `Scannequin(profile="pleias_print", preset="fax")`. The same profile is available
 through `Auggie().ocr(profile="pleias_print")` and `ocr_artifacts`.
 
-With burst and bias disabled, the printed profile samples each eligible
-character independently, so even a short identifier can change. It multiplies
+With bursts and bias off, the printed profile rolls for each eligible character
+separately, so even a short identifier can change. It multiplies
 the base odds implied by `rate` by the ratio of each character's observed error
 odds to the overall error odds for eligible characters.
 At the calibration rate of `2073 / 127854` (about 1.62%), an uppercase
@@ -136,9 +135,9 @@ At the calibration rate of `2073 / 127854` (about 1.62%), an uppercase
 `0`. Setting `rate=0` disables substitutions and `rate=1` changes every eligible
 character with the other settings at their defaults.
 
-Only single ASCII letter and digit substitutions are modeled. Use the default
-profile for merges like `rn` → `m` and typographic normalization. Whitespace,
-burst, and document bias settings remain available in all profiles.
+It only covers one ASCII letter or digit turning into another. For merges like
+`rn` → `m`, or curly quotes going straight, use the default profile. The
+whitespace, burst and bias settings work with all of them.
 
 ### Calibration and limits
 
@@ -156,14 +155,14 @@ fonts. All renderings of the other 73 lines stayed out of the counts.
 
 Overlap sums the smaller of the observed and simulated proportions for each
 replacement pair. The simulation uses `rate=0.02` and seeds 0 through 199.
-Both measures describe error patterns on this synthetic sample. They do not
-measure recognition accuracy or establish results for real scans, handwriting,
-other scripts, or document layout.
+Keep in mind what that is: a measure of how well we match the mistakes in one
+synthetic sample. It doesn't tell you how accurate the recognizer is, and it doesn't
+tell you anything about real scans, handwriting, other scripts, or page layout.
 
-To reproduce the measurements, use a development checkout with Glitchlings
+If you want to check our work, use a development checkout with Glitchlings
 installed. The reference run used Python 3.12, DejaVu 2.37 and Liberation 2.1.5
-(regular Sans, Serif, and Mono faces). Install the following only in the
-calibration environment.
+(regular Sans, Serif, and Mono faces). You only need these packages for the
+calibration, so give them an environment of their own.
 
 ```bash
 python -m pip install 'pleias-ocr @ git+https://github.com/Pleias/pleias-ocr@4bff5df61aafdf34a3ed0fd70b3ef19c0ef7aa6f' \
@@ -174,15 +173,16 @@ python benchmarks/calibrate_scannequin.py model/onnx counts.json --compare
 cmp counts.json src/glitchlings/assets/ocr_pleias_print.json
 ```
 
-The script writes counts separately. `--compare` evaluates the installed Rust
-tables. Rebuild the extension after changing the bundled counts.
+The script writes the counts to a file of their own. `--compare` scores the tables
+that are already compiled into the extension, so if you change the bundled counts,
+rebuild it first.
 
 ## Historical scans with Pleias-OCR
 
-Use `profile="pleias_archive"` for historical English documents. This profile
-includes both printed and handwritten material. It models isolated errors such
-as `i` → `e` and `e` → `i`. It uses the same odds adjustment as `pleias_print`.
-Only the counts ship with Glitchlings. Inference needs no PDFs, network or OCR model.
+Use `profile="pleias_archive"` for historical English documents, printed or
+handwritten. It makes one-letter mistakes like `i` → `e` and `e` → `i`, with the
+odds worked out the same way as `pleias_print`. Again it's only the counts, so you
+don't need the PDFs, a network connection or an OCR model.
 
 ```python
 from glitchlings import Scannequin
@@ -197,8 +197,8 @@ print(scan("Dear friend, I received your letter this morning."))
 We used Library of Congress scans in Ai2’s
 [olmOCR-mix-1025](https://huggingface.co/datasets/allenai/olmOCR-mix-1025)
 (`02_loc_transcripts`, [ODC-BY 1.0](https://opendatacommons.org/licenses/by/1-0/)).
-The references are human transcriptions cleaned with ChatGPT. They can contain
-editorial changes or transcription errors.
+The references are human transcriptions that were cleaned up with ChatGPT, so some
+of the "errors" may be somebody else's edits or typos.
 
 From the first training shard we took up to 96 pages per collection in SHA-256
 order of their archive paths. We kept English pages with at least 100 reference
@@ -224,14 +224,14 @@ The usual Scannequin default is still `rate=0.02`.
 
 We masked excluded positions with spaces and simulated the remaining text at
 `rate=0.02` with seeds 0 through 199. We scored the same isolated substitutions
-in both outputs. These numbers describe which mistakes Scannequin can simulate
-and how closely it matches their frequencies. They exclude missed text, layout
-errors and merges. One evaluation page supplied no eligible positions.
+in both outputs. These numbers tell you which mistakes Scannequin can make and
+how close it gets to their real frequencies. They leave out missed text, layout
+errors and merges. One evaluation page had no eligible positions at all.
 
 Repeated names in small capitals contributed many case errors. As a sensitivity
 check, excluding all six pages from the work `mss83434504` left 426 substitutions.
 The archive table covered 257 (60.3%) and the print table covered 83 (19.5%).
-The print profile remains a better fit for the synthetic codes above.
+For codes like the ones above, stick with the print profile.
 
 ### Reproduce the PDF calibration
 
@@ -254,19 +254,19 @@ cmp archive.json src/glitchlings/assets/ocr_pleias_archive.json
 
 ## References
 
-1. **Kolak & Resnik (2002)** - Noisy-channel OCR error modeling with parameter estimation
+1. **Kolak & Resnik (2002)**: Noisy-channel OCR error modeling with parameter estimation
 
-2. **Kanungo et al. (1994)** - "Nonlinear Global and Local Document Degradation Models"
+2. **Kanungo et al. (1994)**: "Nonlinear Local and Global Document Degradation Models"
    - [https://kanungo.com/pubs/ijist94-model.pdf](https://kanungo.com/pubs/ijist94-model.pdf)
    - Establishes blur/speckle/threshold as key degradation parameters
 
-3. **Li, Lopresti, Nagy, Tompkins (1996)** - "Validation of Image Defect Models for Optical Character Recognition"
+3. **Li, Lopresti, Nagy, Tompkins (1996)**: "Validation of Image Defect Models for Optical Character Recognition"
    - [https://sites.ecse.rpi.edu/~nagy/PDF_files/Li_Lopresti_Tompkins_PAMI96.pdf](https://sites.ecse.rpi.edu/~nagy/PDF_files/Li_Lopresti_Tompkins_PAMI96.pdf)
    - Framework for validating defect model generators
 
-4. **Rice et al. / UNLV-ISRI Annual Tests (1995)** - Varied scanning at 200/300/400 dpi with different thresholds and fax resolutions
+4. **Rice et al. / UNLV-ISRI Annual Tests (1995)**: Varied scanning at 200/300/400 dpi with different thresholds and fax resolutions
 
-5. **Taghva et al.** - "Context beats Confusion"
+5. **Taghva et al.**: "Context beats Confusion"
    - [https://www.projectcomputing.com/resources/CorrectingNoisyOCR.pdf](https://www.projectcomputing.com/resources/CorrectingNoisyOCR.pdf)
    - Discusses weighted multi-character edits in OCR correction
 
@@ -274,5 +274,9 @@ cmp archive.json src/glitchlings/assets/ocr_pleias_archive.json
    - [https://dl.acm.org/doi/abs/10.1007/s10032-004-0134-3](https://dl.acm.org/doi/abs/10.1007/s10032-004-0134-3)
    - Evaluates segmentation/localization as distinct failure modes
 
-7. **Smith (2007)** - Tesseract architecture
+7. **Smith (2007)**: Tesseract architecture
    - Describes classic OCR pipeline (layout → connected-component analysis → segmentation → recognition)
+
+## Works Well With
+
+[Redactyl](redactyl.md) for the archive look, [Typogre](typogre.md) if the page was typed badly to begin with, and [Mim1c](mim1c.md) for lookalikes with worse intentions. You can see Scannequin at four different rates in the [Visual Gallery](../glitchling-gallery.md).
