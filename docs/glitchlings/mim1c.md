@@ -2,83 +2,71 @@
 
 *"Wait, was that an 'a' or an 'а'? Looks the same to me..."*
 
-Mim1c is a master of visual deception. It replaces characters with Unicode homoglyphs—characters from different scripts that look nearly identical. The text appears unchanged to human readers but breaks string comparisons, parsers, and security filters that expect ASCII.
+It isn't the same. One of those is Latin and the other is Cyrillic, and Mim1c put it there. It swaps characters for Unicode homoglyphs, which are different characters that look nearly identical. A person reads right past them. String comparisons, parsers and keyword filters do not.
 
-- **Scope**: character level (late attack order so it acts after insertions/deletions).
+- **Scope**: character level (goes last, after everybody's done inserting and deleting).
 - **Signature**: `Mim1c(rate=0.02, classes=None, banned_characters=None, mode="mixed_script", max_consecutive=3, seed=None)`.
-- **Behaviour**: replaces alphanumeric characters with visually confusable Unicode homoglyphs (e.g., `A → Α`, `e → е`). When `classes` is omitted it targets Latin, Greek, and Cyrillic scripts; pass `classes="all"` to consider every alias.
+- **Behavior**: replaces letters and digits with lookalikes (`A → Α`, `e → е`). It draws on Latin, Greek and Cyrillic unless you tell it otherwise with `classes`. Pass `classes="all"` to use everything it's got.
 
 ## Substitution Modes
 
-The `mode` parameter controls which types of confusables are allowed:
+`mode` decides what counts as a lookalike:
 
-| Mode | Description | Example |
+| Mode | What it allows | Example |
 |------|-------------|---------|
-| `single_script` | Only same-script confusables (Latin→Latin variants). Safest for most pipelines. | `l → ɭ` (Latin Extended) |
-| `mixed_script` | Cross-script substitutions (Latin↔Cyrillic↔Greek). Default mode with maximum visual similarity. | `H → Η` (Greek), `o → о` (Cyrillic) |
-| `compatibility` | Unicode compatibility variants (fullwidth, math alphanumerics, enclosed forms). | `H → Ｈ` (Fullwidth) |
-| `aggressive` | All confusable types combined. Most disruptive. | Any of the above |
+| `single_script` | Lookalikes from the same script (Latin→Latin). The safest one. | `l → ɭ` (Latin Extended) |
+| `mixed_script` | Other scripts too (Latin↔Cyrillic↔Greek). The default, and the hardest to spot. | `H → Η` (Greek), `o → о` (Cyrillic) |
+| `compatibility` | Same script, plus fullwidth, math alphanumerics and enclosed forms. | `H → Ｈ` (Fullwidth) |
+| `aggressive` | All of the above. | Any of the above |
 
 ## Locality Control
 
-The `max_consecutive` parameter limits how many adjacent characters can be substituted, preventing the "ransom note" effect where every character comes from a different script. Default is 3; set to 0 for unlimited.
+`max_consecutive` limits how many characters in a row can be swapped, so your text doesn't come out looking like a ransom note. The default is 3. Set it to 0 if you want the ransom note.
 
 ## Script Affinity
 
-In `mixed_script` mode, substitutions are weighted by visual plausibility:
+When there's more than one lookalike to choose from, Mim1c leans toward the scripts that pass for each other best:
 
-- Latin↔Cyrillic: 0.9 weight (very similar appearance)
-- Latin↔Greek: 0.8 weight
-- Cyrillic↔Greek: 0.7 weight
-
-This produces more natural-looking spoofed text.
+- Latin↔Cyrillic: 0.9
+- Latin↔Greek: 0.8
+- Cyrillic↔Greek: 0.7
 
 !!! tip "Usage Tips"
-    - Restrict `classes` (e.g., `classes=["LATIN"]`) when evaluation pipelines reject non-Latin scripts.
-    - Use `banned_characters` to exclude confusables that would break downstream filters (e.g., ban full-width ASCII when testing strict lexers).
-    - Keep `rate` below 0.03 for legible perturbations; higher values can break tokenisers that expect ASCII.
-    - Use `mode="single_script"` when you need substitutions that won't trigger mixed-script detection.
-    - Use `mode="compatibility"` to test fullwidth/mathematical character handling.
-    - Pairs well with Typogre for keyboard + homoglyph chaos.
+    - Keep `rate` below 0.03 if a person still has to be able to read it.
+    - Mim1c rounds down. A `rate` of 0.05 on a ten-letter string is half a letter, which is none.
+    - If something in your pipeline rejects non-Latin scripts, use `mode="single_script"`. It also won't set off anything that looks for mixed scripts.
+    - `banned_characters` rules out specific lookalikes, for when you know one of them breaks something downstream and you've already filed that bug.
 
 ## Examples
+
+The outputs in the comments are there to give you the idea. What you get will depend on the seed.
 
 ```python
 from glitchlings import Mim1c
 
-# Default: mixed-script substitutions with locality control
-mim1c = Mim1c(rate=0.05, seed=42)
-print(mim1c("Hello World"))  # Ηello Wοrld (H→Η Greek, o→ο Cyrillic)
+# Default: mixed scripts, three in a row at most
+mim1c = Mim1c(rate=0.2, seed=42)
+print(mim1c("Hello World"))  # Ηello Wοrld (H→Η and o→ο, both Greek)
 
-# Safe mode: only same-script substitutions
-safe_mim1c = Mim1c(rate=0.1, mode="single_script", seed=42)
+# Safe mode: same script only
+safe_mim1c = Mim1c(rate=0.3, mode="single_script", seed=42)
 print(safe_mim1c("Hello World"))  # Heɭɭo Worɭd (l→ɭ Latin Extended)
 
-# Compatibility mode: fullwidth and math characters
-compat_mim1c = Mim1c(rate=0.1, mode="compatibility", seed=42)
+# Compatibility mode
+compat_mim1c = Mim1c(rate=0.2, mode="compatibility", seed=42)
 print(compat_mim1c("Hello World"))  # Ｈello Ｗorld (fullwidth)
 
-# Aggressive with no locality limit
-chaos_mim1c = Mim1c(rate=0.2, mode="aggressive", max_consecutive=0, seed=42)
+# Everything, with no limits
+chaos_mim1c = Mim1c(rate=0.5, mode="aggressive", max_consecutive=0, seed=42)
 ```
 
 ## When to Use Mim1c
 
-**Unicode normalization testing** — Does your system normalize confusables before comparison? Mim1c finds out.
+- **You normalize Unicode before comparing strings.** Do you, though? Mim1c will find out.
+- **You have a keyword filter.** Homoglyphs are a classic way around one, so you may as well try it before somebody else does.
+- **You want to see what a tokenizer does with it.** One swapped letter can turn a familiar word into a pile of fragments.
+- **You need adversarial examples that look clean.** These do.
 
-**Security filter bypass testing** — Homoglyph attacks are used to evade keyword filters. Test your defenses.
+## Works Well With
 
-**Tokenizer robustness** — Many tokenizers split unexpectedly on non-ASCII characters. See what breaks.
-
-**Adversarial example generation** — Create visually identical but technically different text for ML testing.
-
-## Complementary Glitchlings
-
-- **[Typogre](typogre.md)** — Keyboard typos for a different class of character-level corruption
-- **[Zeedub](zeedub.md)** — Invisible characters instead of visible lookalikes
-- **[Scannequin](scannequin.md)** — OCR-style errors based on visual confusion
-
-## See Also
-
-- [Monster Manual](../monster-manual.md) — Full bestiary with all glitchlings
-- [Visual Gallery](../glitchling-gallery.md) — See Mim1c output at multiple rates
+[Zeedub](zeedub.md) hides characters you can't see at all, [Typogre](typogre.md) makes the kind of mistakes you can, and [Scannequin](scannequin.md) also confuses lookalikes but has the excuse of being a scanner. You can see Mim1c at four different rates in the [Visual Gallery](../glitchling-gallery.md).

@@ -1,16 +1,10 @@
 # Auggie
 
-Auggie is a laboratory assistant for composing gaggles. It wraps the
-:class:`~glitchlings.zoo.core.Gaggle` API with behaviour-focused helper methods so
-you can stack glitchlings without memorising every signature.
+Auggie is my lab assistant. You say what kind of damage you want (`.typo()`, `.homophone()`, `.redact()`) and Auggie goes and finds the right glitchling, so you don't have to memorize everybody's name and signature.
 
-- **Scope**: orchestrator (builds multi-glitchling pipelines).
-- **Signature**: `Auggie(glitchlings: Iterable[Glitchling] | None = None, seed: int = 151)`.
-- **Behaviour**: maintains a "blueprint" of glitchlings, cloning them behind the
-  scenes so each invocation is deterministic. Every helper (``.typo()``,
-  ``.confusable()``, ``.pedantry()``, and friends) adds a pre-configured
-  glitchling to the roster and returns the same Auggie instance for fluent
-  chaining.
+- **Scope**: runs the show. Builds a whole [`Gaggle`](../index.md#the-gaggle), and is one.
+- **Signature**: `Auggie(glitchlings=None, *, seed=151)`.
+- **Behavior**: every helper adds a glitchling to the roster and hands back the same Auggie, so you can keep chaining.
 
 ## Quick start
 
@@ -27,13 +21,27 @@ auggie = (
 print(auggie(SAMPLE_TEXT)[:240])
 ```
 
-Auggie behaves just like a ``Gaggle``: call the instance on a string or iterable
-and it will apply each staged glitchling in a deterministic order.
+When you're done adding, call Auggie on your text the way you would any other `Gaggle`. The glitchlings still sort themselves into [attack waves](../index.md#the-gaggle), whatever order you added them in.
 
-## Behaviour-focused helpers
+## The helpers
 
-All helpers accept the same parameters as their underlying glitchlings, making it
-straightforward to tune the roster without drilling into individual docs.
+| Ask for | You get |
+|---------|---------|
+| `.typo()` | [Typogre](typogre.md) |
+| `.confusable()` | [Mim1c](mim1c.md) |
+| `.homophone()` | [Wherewolf](wherewolf.md) |
+| `.stretch()` | [Hokey](hokey.md) |
+| `.remix()` | [Rushmore](rushmore.md) |
+| `.redact()` | [Redactyl](redactyl.md) |
+| `.ocr()` | [Scannequin](scannequin.md), including its [`pleias_print`](scannequin.md#low-resolution-print-with-pleias-ocr) and [`pleias_archive`](scannequin.md#historical-scans-with-pleias-ocr) profiles |
+| `.zero_width()` | [Zeedub](zeedub.md) |
+| `.pedantry()` | [Pedant](pedant.md), holding a Coeurite stone unless you say otherwise |
+| `.curly_quotes()` | [Pedant](pedant.md) with the Curlite stone |
+| `.synonym()` | [Jargoyle](jargoyle.md) with the synonym dictionary |
+| `.drift()` | [Jargoyle](jargoyle.md) with whichever dictionary you want |
+| `.recolor()` | [Jargoyle](jargoyle.md) with the color dictionary, on every color word it finds |
+
+They take the main parameters of the glitchling behind them:
 
 ```python
 from glitchlings import Auggie
@@ -49,19 +57,33 @@ auggie = (
 )
 ```
 
-Behind the scenes Auggie clones the configured glitchlings and keeps an internal
-blueprint so you can reuse the same assistant as a template:
+Some of the newer options (Typogre's `motor_weighting`, Mim1c's `mode`, Zeedub's `placement`, Scannequin's presets) don't have a helper argument yet. For those, make the glitchling yourself and hand it over:
+
+```python
+from glitchlings import Auggie, Mim1c, Zeedub
+
+automaton = Auggie(
+    [Mim1c(rate=0.03, mode="single_script"), Zeedub(rate=0.01)],
+    seed=2024,
+)
+```
+
+You can keep chaining helpers onto that one too.
+
+## Making variations
+
+Auggie works from copies, so you can build a base mix once and branch off of it:
 
 ```python
 base = Auggie().typo(rate=0.01).homophone(rate=0.02)
-variant = base.clone(seed=999).synonym(rate=0.03, part_of_speech="v")
+variant = base.clone(seed=999).synonym(rate=0.03)
 ```
 
-## Dataset pipelines
+`base` doesn't change.
 
-Because Auggie subclasses ``Gaggle``, it plugs into the dataset helpers in the
-same way. Use ``.corrupt_dataset`` for Hugging Face datasets or slot it into your
-existing map-style transforms:
+## Datasets
+
+Since Auggie is a `Gaggle`, the dataset helpers all work:
 
 ```python
 from datasets import load_dataset
@@ -72,20 +94,3 @@ auggie = Auggie(seed=151).typo(rate=0.02).ocr(rate=0.01)
 
 corrupted = auggie.corrupt_dataset(dataset, columns=["text"])
 ```
-
-Need finer control? Build the initial roster manually and hand it to Auggie:
-
-```python
-from glitchlings import Auggie, Mim1c, Zeedub
-
-automaton = Auggie([Mim1c(rate=0.03), Zeedub(rate=0.01)], seed=2024)
-```
-
-Auggie will copy the provided glitchlings into its blueprint and expose the same
-helper methods for subsequent adjustments. Additional helpers to discover:
-
-- `.curly_quotes()` for Curlite smart quotes
-- `.recolor()` and `.drift()` for Jargoyle-powered palette and lexeme swaps
-- `.ocr()` for Scannequin-style OCR noise, including [`.ocr(profile="pleias_print")`](scannequin.md#low-resolution-print-with-pleias-ocr) for printed codes and text or [`.ocr(profile="pleias_archive")`](scannequin.md#historical-scans-with-pleias-ocr) for historical scans
-- `.zero_width()` for Zeedub injections
-- `.synonym()` as a shorthand for Jargoyle configurations

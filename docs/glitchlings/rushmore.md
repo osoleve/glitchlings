@@ -2,7 +2,7 @@
 
 *"I accidentally an entire word. You shouldn't have waited until the last minute to write that paper."*
 
-Rushmore is a versatile chaos agent that attacks at the word level. It can delete words, duplicate them, or swap adjacent pairs—simulating the kind of mistakes people make when typing in a hurry, editing carelessly, or dealing with transmission errors.
+Rushmore is what happens when you're in a hurry. It drops words, repeats words, and swaps words with their neighbors, one at a time or all three at once.
 
 ## Stats
 
@@ -16,78 +16,81 @@ Rushmore is a versatile chaos agent that attacks at the word level. It can delet
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `modes` | str or list | `"delete"` | Attack modes: `"delete"`, `"duplicate"`, `"swap"`, or `"all"` |
-| `rate` | float | None | Base rate for all modes (overridden by per-mode rates) |
-| `delete_rate` | float | 0.01 | Probability of deleting each word |
-| `duplicate_rate` | float | 0.01 | Probability of duplicating each word |
-| `swap_rate` | float | 0.5 | Probability of swapping adjacent pairs |
-| `unweighted` | bool | False | Sample words uniformly instead of biasing by length |
-| `seed` | int | None | Deterministic seed for reproducibility |
+| `modes` | str or list | `"delete"` | `"delete"`, `"duplicate"`, `"swap"`, a list of them, or `"all"` |
+| `rate` | float | None | One rate for every mode you've turned on |
+| `delete_rate` | float | 0.01 | How many words to delete |
+| `duplicate_rate` | float | 0.01 | How likely each word is to get repeated |
+| `swap_rate` | float | 0.5 | How likely each pair of neighbors is to trade places |
+| `unweighted` | bool | False | Treat every word the same instead of going for the short ones |
+| `seed` | int | None | For getting the same result twice |
+
+A mode's own rate beats `rate`, and `rate` beats the defaults in the table.
 
 ## Attack Modes
 
-Rushmore bundles three distinct attacks. Enable any combination with the `modes` parameter.
-
 ### Delete Mode
 
-Removes words entirely, leaving gaps in the text. Simulates hasty editing, transmission dropouts, or just not finishing your
+Takes words out entirely. Good for simulating hasty editing, dropped packets, or just not finishing your
 
 ```python
 from glitchlings import Rushmore
 
-delete = Rushmore(modes="delete", rate=0.1, seed=42)
+delete = Rushmore(modes="delete", rate=0.4, seed=42)
 delete("I found myself transformed in his bed")
 # "I found transformed his bed"
 ```
 
 !!! note "First Word Protection"
-    The first word is never deleted—it anchors the sentence. Prepend a throwaway word if you need deletions at the start.
+    The first word never gets deleted. If you need it to be fair game, put a throwaway word in front of it.
+
+!!! note "Small Numbers"
+    Delete mode rounds down. If `rate` times the number of words comes to less than 1, nothing happens, so a rate of 0.01 won't do anything to a paragraph under a hundred words.
 
 ### Duplicate Mode
 
-Repeats words in place, simulating the stutter of a nervous typist or a copy-paste mishap.
+Says a word twice, like a nervous typist or a bad paste.
 
 ```python
-dup = Rushmore(modes="duplicate", rate=0.1, seed=42)
+dup = Rushmore(modes="duplicate", rate=0.3, seed=42)
 dup("The quick brown fox jumps over")
 # "The quick quick brown fox jumps over over"
 ```
 
 ### Swap Mode
 
-Exchanges adjacent word pairs, scrambling local order while keeping words intact.
+Walks through the text two words at a time and swaps some of the pairs. The words all survive, they're just in the wrong order.
 
 ```python
-swap = Rushmore(modes="swap", rate=0.3, seed=42)
+swap = Rushmore(modes="swap", rate=0.7, seed=42)
 swap("The quick brown fox jumps over the lazy dog")
 # "quick The brown fox over jumps lazy the dog"
 ```
 
-### Combined Modes
-
-Chain multiple attacks for compound chaos:
+### All Together Now
 
 ```python
 # All three modes
 chaos = Rushmore(modes="all", rate=0.05, seed=42)
 
-# Or pick specific combinations
+# Or pick your favorites
 chaos = Rushmore(modes=["delete", "duplicate"], rate=0.05, seed=42)
 ```
 
-Modes execute in order: delete → duplicate → swap. Each operation uses the same RNG, so chained operations remain deterministic.
+`"all"` deletes, then duplicates, then swaps. If you pass a list, they run in the order you wrote them.
 
 ## Examples
+
+The outputs in the comments on this page are there to give you the idea. What you get will depend on the seed.
 
 ```python
 from glitchlings import Rushmore
 
-# Classic deletion (the original Rushmore behavior)
-rush = Rushmore(rate=0.1, seed=42)
+# Classic deletion (the original Rushmore)
+rush = Rushmore(rate=0.2, seed=42)
 rush("He found himself transformed in his bed into a horrible vermin")
-# "He found himself in bed into a horrible"
+# "He found himself transformed his bed into horrible vermin"
 
-# Per-mode rate control
+# A different rate for each mode
 fine = Rushmore(
     modes="all",
     delete_rate=0.02,
@@ -96,45 +99,31 @@ fine = Rushmore(
     seed=42
 )
 
-# High-chaos composition
+# Good luck
 wild = Rushmore(modes="all", rate=0.2, seed=42)
 ```
 
 ## When to Use Rushmore
 
-**Grammar correction testing** — Missing or duplicated words are common writing errors. See if your model can detect and fix them.
-
-**Transmission error simulation** — Dropped packets, incomplete messages, corrupted logs. Rushmore creates the gaps.
-
-**Hasty writing simulation** — First drafts, text messages, notes-to-self. Real humans make these mistakes constantly.
-
-**Sequence robustness** — Does your model understand word order? Swap mode finds out.
+- **You're testing grammar correction.** Missing and doubled words are some of the most common mistakes there are, and spellcheckers don't see them.
+- **Your text comes off a wire.** Corrupted logs and half-delivered messages have holes in them too.
+- **You want to know if word order matters to your model.** Swap mode will tell you, and sometimes you won't like the answer.
 
 !!! tip "Usage Tips"
-    - Start with `rate=0.01` for subtle corruption. Word-level changes are highly visible even at low rates.
-    - Use `modes="all"` when you want maximum chaos, but remember that delete + duplicate + swap can make text nearly unreadable.
-    - Set `unweighted=True` when testing short-word comprehension—by default, longer words are more likely to be selected.
-    - The first word is protected from deletion to keep sentence structure anchored.
+    - A little goes a long way. People notice a missing word much faster than a missing letter.
+    - Deletes and duplicates go for short words first, since those are the ones people really drop and double. Set `unweighted=True` to spread it around.
+    - All three modes at a high rate gets you something close to word salad. That might be what you're after!
 
 ## Legacy Glitchlings
 
-Rushmore consolidates the behavior of three older glitchlings:
+Rushmore ate two other glitchlings. If you miss them:
 
-| Legacy Name | Equivalent Rushmore Call |
+| It used to be | Now it's |
 |-------------|--------------------------|
 | `Rushmore` (old) | `Rushmore(modes="delete")` |
 | `Reduple` | `Rushmore(modes="duplicate")` |
 | `Adjax` | `Rushmore(modes="swap")` |
 
-The standalone `Reduple` and `Adjax` glitchlings have been retired. Use Rushmore with the appropriate mode.
+## Works Well With
 
-## Complementary Glitchlings
-
-- **[Redactyl](redactyl.md)** — Hide words with blocks instead of deleting them
-- **[Typogre](typogre.md)** — Character-level corruption after word-level scrambling
-- **[Jargoyle](jargoyle.md)** — Replace words with synonyms instead of removing them
-
-## See Also
-
-- [Monster Manual](../monster-manual.md) — Full bestiary with all glitchlings
-- [Visual Gallery](../glitchling-gallery.md) — See Rushmore output at multiple rates
+[Redactyl](redactyl.md) covers words up instead of dropping them, [Jargoyle](jargoyle.md) replaces them, and [Typogre](typogre.md) goes after whatever's left. You can see Rushmore at four different rates in the [Visual Gallery](../glitchling-gallery.md).
