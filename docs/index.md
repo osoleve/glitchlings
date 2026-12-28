@@ -1,8 +1,8 @@
 # Glitchlings Field Guide
 
-Welcome, brave soul. You've found the field manual for wrangling glitchlings—those mischievous text-corruption creatures that haunt language models and keep evaluations honest.
+Welcome, brave soul. You've found the field manual for wrangling glitchlings, the mischievous little creatures that corrupt your text and keep your evaluations honest.
 
-This guide covers everything from summoning your first glitchling to orchestrating full-scale chaos with the `Gaggle`. If your models have been getting a little too comfortable with clean data, you've come to the right place.
+We'll start with summoning your first glitchling and work up to full-scale chaos with the `Gaggle`. If your models have been getting a little too comfortable with clean data, you've come to the right place.
 
 ## Installation
 
@@ -12,11 +12,11 @@ Install from PyPI:
 pip install -U glitchlings
 ```
 
-That's it. You're ready to corrupt.
+That's it. You're ready to make a mess.
 
 ### Optional Extras
 
-Some glitchlings come with DLC—optional integrations for popular libraries:
+Glitchlings has DLC. These are optional extras that let them loose in other people's libraries:
 
 ```bash
 pip install 'glitchlings[hf]'        # Hugging Face datasets
@@ -31,28 +31,28 @@ pip install 'glitchlings[gutenberg]' # Project Gutenberg
 pip install 'glitchlings[all]'       # Development and CI dependencies
 ```
 
-See [Integrations & DLC](integrations.md) for details on each.
+[Integrations & DLC](integrations.md) goes through them one at a time.
 
 ### Development Install
 
-Working from a local clone? Install in editable mode:
+If you're working from a clone, install it in editable mode:
 
 ```bash
 pip install -e .[dev]
 ```
 
-The full development workflow (virtual environments, Rust tips, testing) lives in the [Development Guide](development.md).
+You'll need a Rust toolchain for that. The [Development Guide](development.md) covers the setup, the tests and the Rust side.
 
 ## Quickstart
 
-Glitchlings are callable objects. Summon one, call it on text, get corrupted text back:
+Glitchlings are callable. Summon one, call it on some text, and get worse text back:
 
 ```python
 from glitchlings import Gaggle, SAMPLE_TEXT, Typogre, Mim1c, Rushmore
 
 gaggle = Gaggle(
     [
-        Rushmore(rate=0.01),              # word deletions
+        Rushmore(rate=0.02),              # word deletions
         Rushmore(modes="duplicate", duplicate_rate=0.005),
         Mim1c(rate=0.01),                 # unicode confusables
         Typogre(rate=0.02),               # keyboard typos
@@ -65,11 +65,14 @@ print(gaggle(SAMPLE_TEXT))
 
 > Onee morninᶃ, when Gregor Samsa woke from troubleⅾ dreams, he found himself transformed in his bed into a horible ｖermin...
 
-All glitchlings are **deterministic**—pass a `seed` during construction to make the chaos reproducible. Same seed, same input, same output. Every time.
+All glitchlings are **deterministic**. Give the gaggle a `seed` and you can reproduce the chaos: same seed, same input, same output. Every time.
+
+!!! note "Short text, low rates"
+    Some glitchlings round down. Rushmore won't delete anything if `rate` times the number of words comes to less than 1, and Mim1c does the same with characters. If nothing's happening, turn up the rate or give them more to chew on.
 
 ## Meet Auggie
 
-Don't want to memorize signatures? Let my assistant Auggie handle it. Auggie provides a fluent builder interface for composing gaggles:
+Don't want to memorize signatures? Let my assistant Auggie handle it. Tell Auggie what kind of damage you want, one call at a time:
 
 ```python
 from glitchlings import Auggie, SAMPLE_TEXT
@@ -84,27 +87,27 @@ auggie = (
 print(auggie(SAMPLE_TEXT))
 ```
 
-Auggie knows all the glitchlings and their quirks. See [Auggie's page](glitchlings/auggie.md) for the full helper list.
+Auggie knows all the glitchlings by what they do, so you don't have to know them by name. [Auggie's page](glitchlings/auggie.md) has the full list of helpers.
 
 ## Where to Go Next
 
-**Just getting started?** Explore the [Bestiary](monster-manual.md) to meet each glitchling, or browse the [Visual Gallery](glitchling-gallery.md) to see them in action at different corruption rates.
+**Just getting started?** Meet everybody in the [Bestiary](monster-manual.md), or see what they do to the same paragraph at four different rates in the [Visual Gallery](glitchling-gallery.md).
 
-**Building a pipeline?** Check out:
+**Building a pipeline?**
 
-- [Attack Helper](attack.md) — single-call corruption with tokenization and metrics
-- [Pipeline Workflows](pipeline-workflows.md) — integrate with HF datasets, PyTorch, LangChain, and more
-- [Configuration Files](configuration.md) — version-controlled YAML attack configs
+- [Attack Helper](attack.md): corrupt, tokenize and score in one call
+- [Pipeline Workflows](pipeline-workflows.md): Hugging Face datasets, PyTorch, LangChain and friends
+- [Configuration Files](configuration.md): rosters in YAML, so you can version them
 
-**Testing scanned documents?** [Scannequin](glitchlings/scannequin.md) can simulate common OCR errors or use `pleias_print` for low-resolution English text and codes and [`pleias_archive`](glitchlings/scannequin.md#historical-scans-with-pleias-ocr) for historical documents.
+**Testing scanned documents?** [Scannequin](glitchlings/scannequin.md) makes the usual OCR mistakes. Use its `pleias_print` profile for low-resolution English text and codes, or [`pleias_archive`](glitchlings/scannequin.md#historical-scans-with-pleias-ocr) for historical documents.
 
-**Need reproducibility?** Read the [Determinism Guide](determinism.md) for seed hygiene and RNG best practices.
+**Can't reproduce a result?** The [Determinism Guide](determinism.md) covers how seeds work and the usual ways to break them.
 
-**Prefer the terminal?** The [CLI Reference](cli.md) documents the full `glitchlings` command interface.
+**Prefer the terminal?** Everything the `glitchlings` command can do is in the [CLI Reference](cli.md).
 
 ## The Gaggle
 
-The `Gaggle` class coordinates multiple glitchlings into a single pipeline:
+A `Gaggle` is a group of glitchlings that act as one:
 
 ```python
 from glitchlings import Gaggle, Typogre, Mim1c
@@ -113,13 +116,11 @@ gaggle = Gaggle([Typogre(rate=0.02), Mim1c(rate=0.01)], seed=404)
 result = gaggle("Your text here")
 ```
 
-**Seed derivation** — Pass `seed=` to the Gaggle and it derives per-glitchling seeds automatically. Same master seed = same corruption, every time.
+**Seeds.** You only need the one. The Gaggle derives a separate seed for each glitchling from the master seed you give it.
 
-**Attack ordering** — Glitchlings declare their scope (document, sentence, word, character) and attack order. The Gaggle sorts them automatically so word-level operations happen before character-level ones. Override with `attack_order=[...]` when you need custom choreography.
+**Order.** Every glitchling has a scope (document, paragraph, sentence, word or character) and an order within that scope. The Gaggle sorts them for you, biggest first, so whole words get dropped before anybody starts making typos.
 
-**Dynamic tuning** — Use `gaggle.set_param("Typogre", "rate", 0.05)` to adjust parameters without rebuilding.
-
-**Summoning shorthand** — Build a gaggle from names or mixed objects:
+**Shorthand.** You can build a gaggle from names, specs like `"Typogre(rate=0.05)"`, glitchlings you've already configured, or a mix:
 
 ```python
 from glitchlings import summon
@@ -128,7 +129,7 @@ gaggle = summon(["typogre", Mim1c(rate=0.01)], seed=404)
 
 ## The Attack Helper
 
-When you need corruption *plus* metrics, reach for `Attack`:
+If you want to know how much damage you did, use `Attack`:
 
 ```python
 from glitchlings import Typogre
@@ -141,52 +142,36 @@ print(result.corrupted)
 print(result.metrics["normalized_edit_distance"])
 ```
 
-Attack tokenizes both clean and corrupted text, computes similarity metrics, and handles transcript-style chat batches. See the [Attack Helper](attack.md) reference for the full API.
+It tokenizes the clean text and the corrupted text, scores how far apart they are, and knows what to do with a chat transcript. The [Attack Helper](attack.md) page has the rest.
 
 ## Command Line Interface
 
-Prefer not to write Python? The `glitchlings` CLI exposes the same functionality:
+If you'd rather not write any Python, the `glitchlings` command does most of this too:
 
 ```bash
-# List available glitchlings
+# See who gets sent out by default
 glitchlings --list
 
-# Apply Typogre to text
+# Set Typogre on some text
 glitchlings -g typogre "Your text here"
 
-# Configure inline with kwargs
+# Same thing, with parameters
 glitchlings -g "Typogre(rate=0.05)" "Your text here"
 
 # Corrupt a file and show the diff
 glitchlings -g typogre --input-file document.txt --diff
 
-# Pipe text through corruption
+# Pipe text through it
 echo "Some text" | glitchlings -g mim1c
 
-# Get metrics in JSON
+# Get metrics as JSON
 glitchlings --attack --sample
 ```
 
-Full contract in the [CLI Reference](cli.md).
-
-## Testing Before You Ship
-
-Before documenting new glitchlings or publishing changes, run the test suite:
-
-```bash
-pytest
-```
-
-If the benchmark guard fails on slower hardware, raise the safety margin:
-
-```bash
-GLITCHLINGS_BENCHMARK_SAFETY_FACTOR=12 pytest
-```
+The rest of the options are in the [CLI Reference](cli.md).
 
 ## Further Reading
 
-- [Monster Manual](monster-manual.md) — complete bestiary with flavor text
-- [Visual Gallery](glitchling-gallery.md) — side-by-side outputs at multiple rates
-- [Analysis Tools](analysis-tools.md) — SeedSweep, GridSearch, and comparison utilities
-- [Keyboard Layouts](keyboard-layouts.md) — adjacency maps for Typogre
-- [Determinism Guide](determinism.md) — seeds and RNG guidance
+- [Analysis Tools](analysis-tools.md): SeedSweep, GridSearch and the comparison helpers
+- [Keyboard Layouts](keyboard-layouts.md): which keys are next to which, for Typogre
+- [Development Guide](development.md): the tests, and how to work on the thing itself

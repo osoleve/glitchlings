@@ -53,16 +53,16 @@ def build_cli_reference() -> str:
     help_preview = _build_help_preview(run_cli(["glitchlings", "--help"]))
     quickstart = """
 ```bash
-# Discover all built-in glitchlings.
+# See who gets sent out by default.
 glitchlings --list
 
-# Glitch an entire file with Typogre and inspect the unified diff.
-glitchlings -g typogre --file documents/report.txt --diff
+# Set Typogre on a whole file and look at the diff.
+glitchlings -g typogre --input-file documents/report.txt --diff
 
-# Configure glitchlings inline with keyword arguments.
+# Pass keyword arguments right in the name.
 glitchlings -g "Typogre(rate=0.05)" "Ghouls just wanna have fun"
 
-# Pipe text through Mim1c for on-the-fly homoglyph swaps.
+# Pipe text through Mim1c.
 echo "Beware LLM-written flavor-text" | glitchlings -g mim1c
 ```
 """.strip()
@@ -71,21 +71,28 @@ echo "Beware LLM-written flavor-text" | glitchlings -g mim1c
         f"""\
 # Command Line Interface
 
-The `glitchlings` CLI mirrors the Python API for corruption, configuration files, and dataset
-helpers. Regenerate this page with `python -m glitchlings.dev.docs` whenever the CLI contract
-changes.
+Everything the `glitchlings` command can do. You can send text through one glitchling or a whole
+roster, load a roster from a [YAML file](configuration.md), or get [Attack](attack.md) metrics
+back instead of the text.
+
+`docs/build_cli_reference.py` writes this page, so change the script and run it again if you want
+to change what's here.
 
 ## Quick commands
 
 {quickstart}
 
-## Built-in glitchlings
+## The default pair
+
+If you don't pick anyone with `-g`, these are the ones you get:
 
 ```text
 {glitchling_list}
 ```
 
-## Help overview
+The rest have to be asked for by name. The [Bestiary](monster-manual.md) has all ten.
+
+## Options
 
 ```text
 {help_preview}

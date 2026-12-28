@@ -1,10 +1,10 @@
 # Configuration files
 
-Glitchlings supports loading attack rosters from YAML configuration files, making it easy to version-control experiments and share reproducible corruption setups without touching code.
+You can keep a roster in a YAML file instead of in your code. Then you can version it, hand it to somebody else, and get the same corruption they did.
 
 ## Basic usage
 
-Load a configuration file via the CLI:
+From the command line:
 
 ```bash
 glitchlings --config experiments/chaos.yaml "Let slip the glitchlings of war"
@@ -20,27 +20,25 @@ gaggle = build_gaggle(config)
 print(gaggle("Your text here"))
 ```
 
-## Configuration schema
+## What goes in the file
 
-A YAML attack configuration requires a `glitchlings` list and optionally accepts a `seed`:
+A list of `glitchlings`, and a `seed` if you want one. That's the whole format, and anything else at the top level is an error.
 
 ```yaml
-# Required: list of glitchlings to apply
+# Required: who's coming
 glitchlings:
   - typogre
   - mim1c
 
-# Optional: master seed for deterministic corruption
+# Optional: the master seed (defaults to 151)
 seed: 404
 ```
 
-## Glitchling entry formats
+## Three ways to write a glitchling
 
-Each entry in the `glitchlings` list can use one of three formats:
+### 1. Just the name
 
-### 1. Simple name (string)
-
-Use the glitchling name with default parameters:
+You get the defaults:
 
 ```yaml
 glitchlings:
@@ -49,11 +47,11 @@ glitchlings:
   - rushmore
 ```
 
-Names are case-insensitive, so `typogre`, `Typogre`, and `TYPOGRE` all work.
+Case doesn't matter, so `typogre`, `Typogre` and `TYPOGRE` all get you the same one.
 
-### 2. Inline specification (string)
+### 2. The name, with parameters
 
-Pass parameters using Python-style syntax:
+Write it the way you would in Python:
 
 ```yaml
 glitchlings:
@@ -62,11 +60,11 @@ glitchlings:
   - "Mim1c(rate=0.01, classes=['LATIN', 'CYRILLIC'])"
 ```
 
-This mirrors the CLI `-g` flag syntax exactly.
+It's the same syntax the CLI's `-g` flag takes. Keep the quotes around the whole thing.
 
-### 3. Object with name and parameters
+### 3. A mapping
 
-Use a mapping for clearer multi-parameter configurations:
+Easier to read once you have more than a couple of parameters:
 
 ```yaml
 glitchlings:
@@ -86,12 +84,9 @@ glitchlings:
       characters: ["\u200b", "\u2060"]
 ```
 
-Parameters can be specified either:
+You can put the parameters right next to `name`, or nest them under `parameters`. Pick one per glitchling: if there's a `parameters` key, anything sitting next to `name` gets ignored.
 
-- Directly as sibling keys to `name`
-- Nested under a `parameters` key (useful when parameter names might conflict)
-
-## Complete example
+## All of it at once
 
 ```yaml
 # experiments/aggressive.yaml
@@ -122,7 +117,7 @@ glitchlings:
 
 ## Loading in Python
 
-The `load_attack_config` function returns an `AttackConfig` dataclass:
+`load_attack_config` gives you an `AttackConfig`, which is just the glitchlings and the seed. Pass it to `build_gaggle` and you're in business:
 
 ```python
 from glitchlings import load_attack_config, build_gaggle
@@ -130,18 +125,18 @@ from glitchlings import load_attack_config, build_gaggle
 # Load from file path
 config = load_attack_config("path/to/config.yaml")
 
-# Access the parsed configuration
+# See what you got
 print(f"Seed: {config.seed}")
 print(f"Glitchlings: {[g.name for g in config.glitchlings]}")
 
-# Build a Gaggle from the config
+# Make a Gaggle out of it
 gaggle = build_gaggle(config)
 
-# Override the seed if needed
+# Same roster, different seed
 gaggle_with_new_seed = build_gaggle(config, seed_override=999)
 ```
 
-You can also load from a file-like object:
+It also takes a file-like object, if your YAML isn't in a file:
 
 ```python
 from io import StringIO
@@ -156,21 +151,21 @@ seed: 123
 config = load_attack_config(StringIO(yaml_content))
 ```
 
-## Validation
+## When it doesn't load
 
-Configuration files are validated against a JSON schema. Common errors:
+The file gets checked before anything runs (and checked again against a JSON schema, if you have `jsonschema` installed). Here's what the usual complaints mean:
 
-| Error | Cause |
+| If the error says | It means |
 |-------|-------|
-| `must contain a top-level mapping` | File is empty or contains a list at the root |
-| `glitchlings is required` | Missing the `glitchlings` key |
-| `glitchling #N is missing a 'name'` | Object entry without a `name` field |
-| `Unknown glitchling` | Glitchling name not recognized |
-| `failed to instantiate` | Invalid parameters for the glitchling |
+| `is empty` or `must be a mapping` | There's nothing in the file, or the top level is a list |
+| `must define 'glitchlings'` | You left out the `glitchlings` key |
+| `has unsupported fields` | There's something at the top level besides `glitchlings` and `seed` |
+| `glitchling #N is missing a 'name'` | A mapping without a `name` |
+| `Glitchling '...' not found` | Nobody by that name works here |
+| `failed to instantiate` | The glitchling is real, but one of its parameters isn't |
 
 ## Tips
 
-- **Version control**: Check configuration files into your repository alongside experiment code
-- **Layering**: Use multiple config files for different corruption intensities (light, medium, aggressive)
-- **Debugging**: Start with a single glitchling and low rates, then add complexity
-- **Seeds**: Always specify a seed for reproducible experiments
+- Always set a seed. A config without one still runs (you get 151), but writing it down is half the point of having a file.
+- If something looks off, cut the roster down to one glitchling at a low rate and add the others back one at a time.
+- Keep a few files around at different intensities, so you can find the point where your model breaks.
