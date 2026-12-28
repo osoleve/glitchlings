@@ -44,7 +44,7 @@ After completing a task, always:
   - `nemo.py` provides NVIDIA NeMo DataDesigner column generator plugin.
   - `gutenberg.py` provides access to the Gutenberg corpus.
 - **`benchmarks/`** - Performance harnesses (`pipeline_benchmark.py`) covering Python and Rust execution paths.
-- **`docs/`** - Field guide, development notes, CLI/Attack/config docs, and generated references (`cli.md`, `configuration.md`, `attack.md`, `monster-manual.md`, `glitchling-gallery.md`). Regenerate generated pages with `python -m glitchlings.dev.docs`.
+- **`docs/`** - Field guide, development notes, CLI/Attack/config docs, and reference pages (`cli.md`, `configuration.md`, `attack.md`, `monster-manual.md`, `glitchling-gallery.md`). Refresh only `docs/cli.md` with `python -m glitchlings.dev.docs`. The Monster Manual and gallery are hand-edited.
 - **`tests/`** - Pytest suite covering orchestration, determinism, DLC hooks, CLI, and Rust parity.
   - Highlights: `tests/core/test_core_planning.py` (plan building/pipeline descriptors), `tests/core/test_corrupt_dispatch.py` (transcript targeting), `tests/attack/test_attack.py` (Attack orchestration, tokenization, metrics), `tests/core/test_hybrid_pipeline.py` (Rust pipeline parity), `tests/cli/test_cli.py` (CLI contract), `tests/dlc/test_prime_echo_chamber.py` (Prime DLC), `tests/core/test_parameter_effects.py` (argument coverage).
 
@@ -130,7 +130,7 @@ Flamegraphs are generated in `target/criterion/*/profile/flamegraph.svg`.
 ## Workflow Tips
 
 - The CLI lists built-in glitchlings (`glitchlings --list`) and can show diffs; update `BUILTIN_GLITCHLINGS` and help text when introducing new creatures.
-- Keep documentation synchronised: update `README.md`, `docs/index.md`, per-glitchling reference pages, `MONSTER_MANUAL.md`, and generated docs (`docs/cli.md`, `docs/monster-manual.md`, `docs/glitchling-gallery.md`) when behaviours or defaults change. Regenerate generated pages via `python -m glitchlings.dev.docs` or `glitchlings-refresh-docs`.
+- Keep documentation synchronised: update `README.md`, `docs/index.md`, per-glitchling reference pages, `docs/monster-manual.md`, and `docs/glitchling-gallery.md` when behaviours or defaults change. Regenerate `docs/cli.md` via `python -m glitchlings.dev.docs` or `glitchlings-refresh-docs`.
 - When editing keyboard layouts or homoglyph mappings, ensure downstream consumers continue to work with lowercase keys (`util.KEYNEIGHBORS`).
 - Rebuild the Rust extension after touching `rust/zoo/` (e.g., `uv build -Uq`). Verify the Rust backend builds in every environment (CI, local, release) and fix import errors immediately - there is no supported Python-only mode anymore.
 

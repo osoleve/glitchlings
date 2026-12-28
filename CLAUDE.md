@@ -30,7 +30,7 @@ pytest                                          # Tests
 # Rebuild Rust extension after changes
 uv build -Uq
 
-# Regenerate documentation
+# Regenerate the CLI reference (the Manual and gallery are hand-edited)
 python -m glitchlings.dev.docs
 ```
 
@@ -344,8 +344,8 @@ cargo bench --bench baseline_performance
 ## Documentation
 
 - Update `README.md`, `docs/index.md`, per-glitchling pages when behaviors change
-- Regenerate generated docs: `python -m glitchlings.dev.docs`
-- Generated files: `docs/cli.md`, `docs/monster-manual.md`, `docs/glitchling-gallery.md`
+- Regenerate the CLI reference: `python -m glitchlings.dev.docs`
+- Edit `docs/monster-manual.md` and `docs/glitchling-gallery.md` by hand.
 
 ## Analysis Tools
 

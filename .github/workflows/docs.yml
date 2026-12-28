@@ -36,7 +36,7 @@ jobs:
       - name: Ensure CLI examples are current
         run: |
           python docs/build_cli_reference.py
-          git diff --exit-code README.md
+          git diff --exit-code -- docs/cli.md
 
       - name: Build MkDocs site
         run: |

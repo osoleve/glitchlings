@@ -72,13 +72,14 @@ pip install -e .[dev]
 
 `uv build` makes the release packages in `dist/`, and it's a good way to check that a clean build still works. It doesn't update your editable install.
 
-**The CLI reference.** `docs/cli.md` is generated from the CLI's own `--help`, so change the script and not the page:
+**The CLI reference.** From an editable install, run either command to refresh `docs/cli.md` from the CLI's help. To change the page, edit `docs/build_cli_reference.py`.
 
 ```bash
-python docs/build_cli_reference.py
+glitchlings-refresh-docs
+python -m glitchlings.dev.docs
 ```
 
-**The Monster Manual and the gallery.** There are scripts for these too (`docs/build_monster_manual.py` and `docs/build_glitchling_gallery.py`), but both pages have been edited by hand since. Running the scripts will overwrite that work, so look at the diff before you commit.
+**The Monster Manual and the gallery.** Both commands report that they skip these hand-edited pages. Edit them directly. Running `docs/build_monster_manual.py` or `docs/build_glitchling_gallery.py` yourself will overwrite those edits.
 
 ## Pattern masking
 
